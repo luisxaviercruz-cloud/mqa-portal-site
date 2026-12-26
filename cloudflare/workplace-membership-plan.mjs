@@ -63,7 +63,7 @@ export function planHomeMembership({config,event,groupProof,membership,ledger,
     nonempty(ledger.exact_write_receipt_id);
   if (event.action==='revoke') {
     if (event.revocation_basis_verified!==true ||
-        !['employment-ended','employment-suspended','assignment-revoked','identity-link-revoked'].includes(event.reason))
+        !['employment-ended','employment-suspended','assignment-revoked','identity-link-revoked','paid-approval-revoked'].includes(event.reason))
       return hold('Revocation not authoritatively established');
     if (!ledger) return result('preserve','No integration-managed grant');
     if (ledger.status==='revoked' && membership.present===false)

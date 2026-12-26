@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {handleWorkplaceApprovalAdmin} from '../cloudflare/workplace-approval-admin.mjs';
+import {bindLiveMicrosoftSession} from '../cloudflare/workplace-live-schema.mjs';
+import {HOME_SITE} from '../cloudflare/workplace-membership-plan.mjs';
+import {createConfiguredHomeProof,executeHomePilotGrant,executeHomePilotRevoke,readManagedHomeEntitlement} from '../cloudflare/workplace-home-provisioning.mjs';
+const tid='11111111-1111-4111-8111-111111111111',oid='22222222-2222-4222-8222-222222222222';
+const now=Date.parse('2026-12-25T12:00:00Z');
+const session={session_id:'session',user_id:'staff'};
+const date='2026-12-24 12:00:00';
+const end='2026-12-25T13:00:00Z';
+const migration=n=>readFileSync(new URL('../database/'+n,import.meta.url),'utf8');
+function fixture(){
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(`PRAGMA foreign_keys=ON;
+ -- Relevant columns match actual 7ee10ed8 D1 metadata; all contents synthetic.
+ CREATE TABLE users(id TEXT PRIMARY KEY,status TEXT NOT NULL,email_verified INTEGER NOT NULL,first_name TEXT,last_name TEXT);
+ CREATE TABLE roles(id TEXT PRIMARY KEY,name TEXT);
+ CREATE TABLE user_roles(user_id TEXT,role_id TEXT);
+ CREATE TABLE auth_sessions_v2(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),expires_at TEXT,revoked_at TEXT);
+ CREATE TABLE mqa_microsoft_identities(user_id TEXT PRIMARY KEY REFERENCES users(id),tenant_id TEXT NOT NULL,object_id TEXT NOT NULL,linked_by TEXT NOT NULL REFERENCES users(id),linked_at TEXT NOT NULL,UNIQUE(tenant_id,object_id));
+ CREATE TABLE mqa_microsoft_link_audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,tenant_id TEXT NOT NULL,object_id TEXT NOT NULL,approved_by TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL);
+ CREATE TABLE mqa_hr_personnel(id TEXT PRIMARY KEY,user_id TEXT UNIQUE,current_classification TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE mqa_access_positions(id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,category TEXT NOT NULL,active INTEGER NOT NULL);
+ CREATE TABLE mqa_departments(id TEXT PRIMARY KEY,active INTEGER NOT NULL);
+ CREATE TABLE mqa_access_assignments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),position_id TEXT NOT NULL REFERENCES mqa_access_positions(id),department_id TEXT,status TEXT NOT NULL,starts_at TEXT,ends_at TEXT,approved_by TEXT REFERENCES users(id),approved_at TEXT,created_by TEXT NOT NULL REFERENCES users(id));
+ CREATE TABLE mqa_access_requests(id TEXT PRIMARY KEY,subject_user_id TEXT REFERENCES users(id),requested_by TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL CHECK(action IN ('invite','assign','change','remove','suspend','reactivate')),requested_changes_json TEXT NOT NULL,status TEXT NOT NULL,reviewed_by TEXT REFERENCES users(id),reviewed_at TEXT);
+ CREATE TABLE mqa_access_invitations(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),accepted_at TEXT,revoked_at TEXT);
+ CREATE TABLE mqa_access_audit(id TEXT PRIMARY KEY,actor_user_id TEXT REFERENCES users(id),subject_user_id TEXT REFERENCES users(id),action TEXT NOT NULL,details_json TEXT);
+ INSERT INTO users VALUES('staff','active',1,'Test','Employee'),('reviewer','active',1,'Test','COO'),('requester','active',1,'Test','CEO'),('other','active',1,'Test','Admin');
+ INSERT INTO auth_sessions_v2 VALUES('session','staff','2026-12-25T13:00:00Z',NULL),('password','staff','2026-12-25T13:00:00Z',NULL);
+ INSERT INTO roles VALUES('ceo','CEO'),('coo','COO'),('admin','Administrator');
+ INSERT INTO user_roles VALUES('requester','ceo'),('reviewer','coo'),('other','admin');
+ INSERT INTO auth_sessions_v2 VALUES('session-requester','requester','2026-12-25T13:00:00Z',NULL),('session-reviewer','reviewer','2026-12-25T13:00:00Z',NULL),('session-other','other','2026-12-25T13:00:00Z',NULL);
+ INSERT INTO mqa_hr_personnel VALUES('hr1','staff','E','active'),('hr2','other','E','active');
+ INSERT INTO mqa_access_positions VALUES('pos','staff','staff',1);
+ INSERT INTO mqa_departments VALUES('community_programs',1);
+ INSERT INTO mqa_access_assignments VALUES('assignment','staff','pos','community_programs','active',NULL,NULL,'reviewer','${date}','requester');
+ INSERT INTO mqa_access_invitations VALUES('invitation','staff','${date}',NULL);
+ INSERT INTO mqa_access_requests VALUES('req',NULL,'requester','invite','{"invitation_id":"invitation","position_code":"staff","department":"community_programs"}','approved','reviewer','2026-12-23 11:00:00');
+ INSERT INTO mqa_access_audit VALUES('accepted','staff','staff','invitation_accepted','{"invitation_id":"invitation","position_code":"staff"}');
+ INSERT INTO mqa_microsoft_identities VALUES('staff','${tid}','${oid}','reviewer','${date}');
+ INSERT INTO mqa_microsoft_link_audit VALUES('ms-approval','staff','${tid}','${oid}','reviewer','approved','${date}');`);
+ for(const n of ['mqa-workplace-session-identity-STAGING.sql','mqa-sharepoint-workplace-registration.sql','mqa-workplace-paid-scope-approvals-STAGING.sql','mqa-workplace-approval-requests-STAGING.sql','mqa-workplace-home-provisioning-STAGING.sql'])sqlite.exec(migration(n));
+ const db={prepare:sql=>({bind:(...args)=>({first:async()=>sqlite.prepare(sql).get(...args)||null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}})})}),batch:async statements=>{sqlite.exec('BEGIN');try{const results=[];for(const stmt of statements)results.push(await stmt.run());sqlite.exec('COMMIT');return results}catch(e){sqlite.exec('ROLLBACK');throw e}}};
+ const paid=()=>sqlite.prepare("INSERT INTO mqa_workplace_paid_approvals VALUES('paid','staff','hr1','active','paid','requester','reviewer',?,?,NULL)").run(date,date);
+ const scope=()=>sqlite.prepare("INSERT INTO mqa_workplace_scope_approvals VALUES('scope','staff','assignment',?,?,'hr','active','read','requester','reviewer',?,?,NULL)").run(tid,oid,date,date);
+ const env={DB:db,MS_TENANT_ID:tid};
+ return {sqlite,db,env,paid,scope,close:()=>sqlite.close()};
+}
+const call=async(f,user,route='',body)=>{
+ const req=new Request('https://test.invalid/access-api/workplace-admin'+route,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const r=await handleWorkplaceApprovalAdmin(req,{env:f.env,getSessionUser:async()=>user?{user_id:user,session_id:'session-'+user}:null,getUserRoles:async(_,u)=>({requester:['CEO'],reviewer:['COO'],other:['Administrator'],staff:['employee']}[u]||[])},()=>now);
+ return {...await r.json(),status:r.status};
+};
+const request=(kind='paid_confirm',extra={})=>({subject_user_id:'staff',kind,assignment_id:'assignment',reason:'Verified business access need.',confirmed:true,...extra});
+const review=(f,user,id,decision='approved')=>call(f,user,'/decision',{request_id:id,decision,confirmed:true});
+const newRequest=async(f,body=request())=>{const r=await call(f,'requester','/requests',body);assert.equal(r.status,201,JSON.stringify(r));return r.request_id};
+const approve=async(f,kind,extra={})=>{const id=await newRequest(f,request(kind,extra));const r=await review(f,'reviewer',id);assert.equal(r.status,200,JSON.stringify(r));return id};
+const count=(f,t)=>f.sqlite.prepare('SELECT count(*) n FROM '+t).get().n;
+const validSession={...session,verified:true,active:true};
+const receipt='44444444-4444-4444-8444-444444444444',removal='55555555-5555-4555-8555-555555555555';
+function makeConnector({present=false,ambiguous=false,onChange}={}){
+ let member=present;const ops=[];
+ const config={...HOME_SITE,tenant_id:tid,enabled:true,connector_ready:true,group_id:12,write_enabled:true};
+ const native={
+  inspectGroup:async()=>({...config,integration_dedicated:true,read_only_verified:true,owner_only_membership:true,self_join_disabled:true,observed_at:new Date(now).toISOString()}),
+  membership:async target=>({...target,present:member,verified:true,observed_at:new Date(now).toISOString()}),
+  effectiveRead:async()=>member,
+  change:async(target,action)=>{ops.push({target,action});member=action==='add';await onChange?.();if(ambiguous)throw Error('uncertain');return {verified:true,action,present:member,request_id:action==='add'?receipt:removal};}
+ };
+ return {config,native,ops,present:()=>member};
+}
+async function setup(f){
+ const paidId=await approve(f,'paid_confirm');
+ assert.equal(await bindLiveMicrosoftSession({env:f.env,session,identity:{tenant_id:tid,object_id:oid,expires_at:end},now}),true);
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=1");
+ Object.assign(f.env,{MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED:'true',MQA_WORKPLACE_HOME_PILOT_USER_ID:'staff',MQA_WORKPLACE_HOME_PILOT_PRINCIPAL_ID:'44'});
+ return paidId;
+}
+const grant=(f,connector,s=validSession)=>executeHomePilotGrant({env:f.env,session:s,connector,clock:()=>now});
+const ledger=f=>f.sqlite.prepare('SELECT * FROM mqa_workplace_home_provisioning').get();
+const entitlement=f=>readManagedHomeEntitlement(f.db,{userId:'staff',groupId:12,tenantId:tid});
+const ownership=async t=>({verified:true,provisioning_id:t.provisioning_id,receipt_id:t.exact_write_receipt_id,principal_id:t.principal_id,group_id:t.group_id,object_id:t.object_id,observed_at:new Date(now).toISOString()});
+test('migration is empty, idempotent, disabled read flag causes no network calls',()=>{const f=fixture();try{
+ f.sqlite.exec(migration('mqa-workplace-home-provisioning-STAGING.sql'));
+ assert.equal(count(f,'mqa_workplace_home_provisioning'),0);
+ assert.equal(createConfiguredHomeProof(f.env,{fetcher:()=>{throw Error('network forbidden')}}),null);
+}finally{f.close()}});
+test('no access without exact pilot, current approved role/paid record and verified Microsoft session',async()=>{const f=fixture();try{
+ const c=makeConnector();assert.equal((await grant(f,c)).status,'hold');await setup(f);
+ assert.equal((await grant(f,c,{...validSession,session_id:'password'})).status,'hold');
+ assert.equal((await grant(f,c,{...validSession,user_id:'other'})).status,'hold');
+ f.sqlite.exec("UPDATE mqa_hr_personnel SET status='inactive' WHERE id='hr1'");
+ assert.equal((await grant(f,c)).status,'hold');assert.equal(c.ops.length,0);
+}finally{f.close()}});
+test('exact managed pilot grant writes a durable verified receipt and is idempotent',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector();
+ const r=await grant(f,c);assert.equal(r.status,'provisioned',JSON.stringify(r));
+ assert.equal(c.ops.length,1);assert.equal(ledger(f).status,'provisioned');
+ assert.equal((await entitlement(f)).exact_write_receipt_id,receipt);
+ assert.equal((await grant(f,c)).status,'manual_review');assert.equal(c.ops.length,1);
+}finally{f.close()}});
+test('pre-existing membership remains independent and is not adopted or re-granted',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector({present:true});
+ assert.equal((await grant(f,c)).status,'preserve');assert.equal(c.ops.length,0);assert.equal(count(f,'mqa_workplace_home_provisioning'),0);
+}finally{f.close()}});
+test('uncertain write is quarantined, blocks second attempt and never presents access proof',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector({ambiguous:true});
+ assert.equal((await grant(f,c)).status,'manual_review');assert.equal(ledger(f).status,'manual_review');assert.equal(c.ops.length,1);
+ assert.equal(await entitlement(f),null);assert.equal((await grant(f,c)).status,'manual_review');assert.equal(c.ops.length,1);
+}finally{f.close()}});
+test('approval changing during native call forces manual reconciliation and retains receipt',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector({onChange:()=>f.sqlite.exec("UPDATE mqa_hr_personnel SET status='inactive' WHERE id='hr1'")});
+ assert.equal((await grant(f,c)).status,'manual_review');assert.equal(ledger(f).status,'manual_review');assert.equal(ledger(f).add_receipt_id,receipt);assert.equal(await entitlement(f),null);
+}finally{f.close()}});
+test('journal audit required, paid approval alone cannot provision',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector();f.sqlite.exec("DELETE FROM mqa_access_audit WHERE action='workplace_request_approved'");
+ assert.equal((await grant(f,c)).status,'hold');assert.equal(c.ops.length,0);
+}finally{f.close()}});
+test('approved revocation immediately hides entitlement; without independent ownership proof no Microsoft remove',async()=>{const f=fixture();try{
+ const paidId=await setup(f);const c=makeConnector();assert.equal((await grant(f,c)).status,'provisioned');
+ const rq=await approve(f,'paid_revoke',{target_approval_id:paidId});
+ assert.equal(await entitlement(f),null);
+ const r=await executeHomePilotRevoke({env:f.env,userId:'staff',requestId:rq,connector:c,clock:()=>now});
+ assert.equal(r.status,'manual-review',JSON.stringify(r));assert.equal(c.ops.length,1);assert.equal(c.present(),true);
+}finally{f.close()}});
+test('only exact independently evidenced managed revocation removes the dedicated membership',async()=>{const f=fixture();try{
+ const paidId=await setup(f),c=makeConnector();assert.equal((await grant(f,c)).status,'provisioned');const rq=await approve(f,'paid_revoke',{target_approval_id:paidId});
+ const r=await executeHomePilotRevoke({env:f.env,userId:'staff',requestId:rq,connector:c,verifyOwnership:ownership,clock:()=>now});
+ assert.equal(r.status,'revoked',JSON.stringify(r));assert.equal(c.present(),false);
+ assert.deepEqual(c.ops.map(x=>x.action),['add','remove']);assert.equal(ledger(f).remove_receipt_id,removal);
+ assert.equal(ledger(f).status,'revoked');assert.equal(await entitlement(f),null);
+}finally{f.close()}});

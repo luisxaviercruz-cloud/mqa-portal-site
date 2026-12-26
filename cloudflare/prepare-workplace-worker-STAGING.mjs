@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const EXPECTED_SHA='8a7f4d1b0b279139af8f3722662a50c5f34ecfeb656e1387275cd60fdd85ffd3';
-const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs'];
+const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs','workplace-membership-plan.mjs','workplace-sharepoint-connector.mjs','workplace-home-provisioning.mjs'];
 const matchOnce=(src,anchor,sub)=>{
  if(src.split(anchor).length!==2)throw Error('Verified source anchor changed; stop and inspect current version');
  return src.replace(anchor,sub);
@@ -40,7 +40,7 @@ export function constructCandidate(original){
         const services=createLiveWorkplaceServices({env,getSessionUser,
           canViewHomeResource:async session=>(await getUserRoles(env,session.user_id)).some(r=>
             ['ceo','coo','administrator','system_administrator'].includes(String(r).toLowerCase().replace(/[\\s-]+/g,'_'))),
-          sharePoint:null // Deliberately unconnected: fail closed; never treat configuration or UI as access proof.
+          sharePoint:createConfiguredHomeProof(env) // Read verification only, independently default-off. No automatic memberships.
         });
         const res=url.pathname==='/access-api/my-workplace-navigation'
           ?await handleWorkplaceNavigation(request,services)
@@ -52,6 +52,7 @@ export function constructCandidate(original){
     }
 `+routerAnchor);
  const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
+ "import {createConfiguredHomeProof} from './workplace-home-provisioning.mjs';\n"+
  "import {handleWorkplaceApprovalAdmin} from './workplace-approval-admin.mjs';\n"+
  "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
  "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
