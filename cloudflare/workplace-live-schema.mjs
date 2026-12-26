@@ -72,7 +72,7 @@ export async function getLiveApprovedAssignments(db,userId){
    LIMIT 2`,userId,a.approved_by,a.created_by,a.approved_at,a.position_code,a.department_id);
   // Actual production acceptance sets approved_at but no starts_at. That approval timestamp
   // is the earliest possible effective start for a verified accepted invitation.
-  if(approvals.length===1)out.push({...a,position_active:a.position_active===1,approved_request_verified:true,starts_at:a.starts_at??a.approved_at});
+  if(approvals.length===1)out.push({...a,position_active:a.position_active===1,approved_request_verified:true,approval_request_id:approvals[0].id,starts_at:a.starts_at??a.approved_at});
  }
  return out;
 }

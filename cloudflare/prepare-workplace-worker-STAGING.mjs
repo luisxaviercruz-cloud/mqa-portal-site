@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const EXPECTED_SHA='8a7f4d1b0b279139af8f3722662a50c5f34ecfeb656e1387275cd60fdd85ffd3';
-const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs'];
+const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs'];
 const matchOnce=(src,anchor,sub)=>{
  if(src.split(anchor).length!==2)throw Error('Verified source anchor changed; stop and inspect current version');
  return src.replace(anchor,sub);
@@ -26,7 +26,14 @@ export function constructCandidate(original){
     }
     return reply({ok:true,session_token:session.token,expires_at:session.expires_at,user:`);
  const routerAnchor="    if (url.pathname.startsWith('/access-api/')) {";
- src=matchOnce(src,routerAnchor,`    // Disabled by default: no new production paths/permission changes when absent.
+ src=matchOnce(src,routerAnchor,`    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
+       ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
+      const res=await handleWorkplaceApprovalAdmin(request,{env,getSessionUser,getUserRoles});
+      const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
+      headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
+      return new Response(res.body,{status:res.status,headers});
+    }
+    // Disabled by default: no new production paths/permission changes when absent.
     if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
        ['/access-api/workplace-resources','/access-api/my-workplaces','/access-api/my-workplace-navigation'].includes(url.pathname)){
       try {
@@ -45,6 +52,7 @@ export function constructCandidate(original){
     }
 `+routerAnchor);
  const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
+ "import {handleWorkplaceApprovalAdmin} from './workplace-approval-admin.mjs';\n"+
  "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
  "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
  return imports+src;
