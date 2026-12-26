@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {handleWorkplaceApprovalAdmin} from '../cloudflare/workplace-approval-admin.mjs';
+const tid='11111111-1111-4111-8111-111111111111',oid='22222222-2222-4222-8222-222222222222';
+const now=Date.parse('2026-12-25T12:00:00Z');
+const session={session_id:'session',user_id:'staff'};
+const date='2026-12-24 12:00:00';
+const end='2026-12-25T13:00:00Z';
+const migration=n=>readFileSync(new URL('../database/'+n,import.meta.url),'utf8');
+function fixture(){
+ const sqlite=new DatabaseSync(':memory:');
+ sqlite.exec(`PRAGMA foreign_keys=ON;
+ -- Relevant columns match actual 7ee10ed8 D1 metadata; all contents synthetic.
+ CREATE TABLE users(id TEXT PRIMARY KEY,status TEXT NOT NULL,email_verified INTEGER NOT NULL,first_name TEXT,last_name TEXT);
+ CREATE TABLE roles(id TEXT PRIMARY KEY,name TEXT);
+ CREATE TABLE user_roles(user_id TEXT,role_id TEXT);
+ CREATE TABLE auth_sessions_v2(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),expires_at TEXT,revoked_at TEXT);
+ CREATE TABLE mqa_microsoft_identities(user_id TEXT PRIMARY KEY REFERENCES users(id),tenant_id TEXT NOT NULL,object_id TEXT NOT NULL,linked_by TEXT NOT NULL REFERENCES users(id),linked_at TEXT NOT NULL,UNIQUE(tenant_id,object_id));
+ CREATE TABLE mqa_microsoft_link_audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,tenant_id TEXT NOT NULL,object_id TEXT NOT NULL,approved_by TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL);
+ CREATE TABLE mqa_hr_personnel(id TEXT PRIMARY KEY,user_id TEXT UNIQUE,current_classification TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE mqa_access_positions(id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,category TEXT NOT NULL,active INTEGER NOT NULL);
+ CREATE TABLE mqa_departments(id TEXT PRIMARY KEY,active INTEGER NOT NULL);
+ CREATE TABLE mqa_access_assignments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),position_id TEXT NOT NULL REFERENCES mqa_access_positions(id),department_id TEXT,status TEXT NOT NULL,starts_at TEXT,ends_at TEXT,approved_by TEXT REFERENCES users(id),approved_at TEXT,created_by TEXT NOT NULL REFERENCES users(id));
+ CREATE TABLE mqa_access_requests(id TEXT PRIMARY KEY,subject_user_id TEXT REFERENCES users(id),requested_by TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL CHECK(action IN ('invite','assign','change','remove','suspend','reactivate')),requested_changes_json TEXT NOT NULL,status TEXT NOT NULL,reviewed_by TEXT REFERENCES users(id),reviewed_at TEXT);
+ CREATE TABLE mqa_access_invitations(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),accepted_at TEXT,revoked_at TEXT);
+ CREATE TABLE mqa_access_audit(id TEXT PRIMARY KEY,actor_user_id TEXT REFERENCES users(id),subject_user_id TEXT REFERENCES users(id),action TEXT NOT NULL,details_json TEXT);
+ INSERT INTO users VALUES('staff','active',1,'Test','Employee'),('reviewer','active',1,'Test','COO'),('requester','active',1,'Test','CEO'),('other','active',1,'Test','Admin');
+ INSERT INTO auth_sessions_v2 VALUES('session','staff','2026-12-25T13:00:00Z',NULL),('password','staff','2026-12-25T13:00:00Z',NULL);
+ INSERT INTO roles VALUES('ceo','CEO'),('coo','COO'),('admin','Administrator');
+ INSERT INTO user_roles VALUES('requester','ceo'),('reviewer','coo'),('other','admin');
+ INSERT INTO auth_sessions_v2 VALUES('session-requester','requester','2026-12-25T13:00:00Z',NULL),('session-reviewer','reviewer','2026-12-25T13:00:00Z',NULL),('session-other','other','2026-12-25T13:00:00Z',NULL);
+ INSERT INTO mqa_hr_personnel VALUES('hr1','staff','E','active'),('hr2','other','E','active');
+ INSERT INTO mqa_access_positions VALUES('pos','staff','staff',1);
+ INSERT INTO mqa_departments VALUES('community_programs',1);
+ INSERT INTO mqa_access_assignments VALUES('assignment','staff','pos','community_programs','active',NULL,NULL,'reviewer','${date}','requester');
+ INSERT INTO mqa_access_invitations VALUES('invitation','staff','${date}',NULL);
+ INSERT INTO mqa_access_requests VALUES('req',NULL,'requester','invite','{"invitation_id":"invitation","position_code":"staff","department":"community_programs"}','approved','reviewer','2026-12-23 11:00:00');
+ INSERT INTO mqa_access_audit VALUES('accepted','staff','staff','invitation_accepted','{"invitation_id":"invitation","position_code":"staff"}');
+ INSERT INTO mqa_microsoft_identities VALUES('staff','${tid}','${oid}','reviewer','${date}');
+ INSERT INTO mqa_microsoft_link_audit VALUES('ms-approval','staff','${tid}','${oid}','reviewer','approved','${date}');`);
+ for(const n of ['mqa-workplace-session-identity-STAGING.sql','mqa-sharepoint-workplace-registration.sql','mqa-workplace-paid-scope-approvals-STAGING.sql','mqa-workplace-approval-requests-STAGING.sql'])sqlite.exec(migration(n));
+ const db={prepare:sql=>({bind:(...args)=>({first:async()=>sqlite.prepare(sql).get(...args)||null,all:async()=>({results:sqlite.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}})})}),batch:async statements=>{sqlite.exec('BEGIN');try{const results=[];for(const stmt of statements)results.push(await stmt.run());sqlite.exec('COMMIT');return results}catch(e){sqlite.exec('ROLLBACK');throw e}}};
+ const paid=()=>sqlite.prepare("INSERT INTO mqa_workplace_paid_approvals VALUES('paid','staff','hr1','active','paid','requester','reviewer',?,?,NULL)").run(date,date);
+ const scope=()=>sqlite.prepare("INSERT INTO mqa_workplace_scope_approvals VALUES('scope','staff','assignment',?,?,'hr','active','read','requester','reviewer',?,?,NULL)").run(tid,oid,date,date);
+ const env={DB:db,MS_TENANT_ID:tid};
+ return {sqlite,db,env,paid,scope,close:()=>sqlite.close()};
+}
+const call=async(f,user,route='',body)=>{
+ const req=new Request('https://test.invalid/access-api/workplace-admin'+route,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const r=await handleWorkplaceApprovalAdmin(req,{env:f.env,getSessionUser:async()=>user?{user_id:user,session_id:'session-'+user}:null,getUserRoles:async(_,u)=>({requester:['CEO'],reviewer:['COO'],other:['Administrator'],staff:['employee']}[u]||[])},()=>now);
+ return {...await r.json(),status:r.status};
+};
+const request=(kind='paid_confirm',extra={})=>({subject_user_id:'staff',kind,assignment_id:'assignment',reason:'Verified business access need.',confirmed:true,...extra});
+const review=(f,user,id,decision='approved')=>call(f,user,'/decision',{request_id:id,decision,confirmed:true});
+const newRequest=async(f,body=request())=>{const r=await call(f,'requester','/requests',body);assert.equal(r.status,201,JSON.stringify(r));return r.request_id};
+const approve=async(f,kind,extra={})=>{const id=await newRequest(f,request(kind,extra));const r=await review(f,'reviewer',id);assert.equal(r.status,200,JSON.stringify(r));return id};
+const count=(f,t)=>f.sqlite.prepare('SELECT count(*) n FROM '+t).get().n;
+test('requires authenticated executive for requests and reviews; admin sees no HR data',async()=>{const f=fixture();try{
+ assert.equal((await call(f,null)).status,401);assert.equal((await call(f,'staff')).status,403);
+ const admin=await call(f,'other');assert.equal(admin.can_request,false);assert.deepEqual(admin.people,[]);
+ assert.equal((await call(f,'other','/requests',request())).status,403);
+ const id=await newRequest(f);assert.equal((await review(f,'other',id)).status,403);
+}finally{f.close()}});
+test('paid employee request is pending until another executive approves; audit and registry only',async()=>{const f=fixture();try{
+ const id=await newRequest(f);assert.equal(count(f,'mqa_workplace_paid_approvals'),0);
+ assert.equal((await review(f,'requester',id)).status,403);assert.equal((await review(f,'reviewer',id)).status,200);
+ assert.equal(f.sqlite.prepare('SELECT status,approved_by FROM mqa_workplace_paid_approvals').get().status,'active');
+ assert.equal(f.sqlite.prepare('SELECT approved_by FROM mqa_workplace_paid_approvals').get().approved_by,'reviewer');
+ assert.equal(count(f,'mqa_workplace_scope_approvals'),0);assert.equal(count(f,'mqa_access_assignments'),1);
+ assert.equal(count(f,'mqa_access_audit'),3);assert.equal((await review(f,'reviewer',id)).status,409);
+}finally{f.close()}});
+test('scope requires paid approval and exact existing identity and assignment, then can be independently approved',async()=>{const f=fixture();try{
+ assert.equal((await call(f,'requester','/requests',request('scope_confirm',{resource_id:'hr'}))).status,409);
+ await approve(f,'paid_confirm');
+ const r=await call(f,'requester','/requests',request('scope_confirm',{resource_id:'hr',assignment_id:'wrong'}));assert.equal(r.status,409);
+ const id=await approve(f,'scope_confirm',{resource_id:'hr'});
+ const row=f.sqlite.prepare('SELECT * FROM mqa_workplace_scope_approvals').get();assert.equal(row.id,id);assert.equal(row.tenant_id,tid);assert.equal(row.object_id,oid);assert.equal(row.minimum_permission,'read');
+}finally{f.close()}});
+test('request cannot approve own access, bypass confirmation or specify arbitrary site',async()=>{const f=fixture();try{
+ assert.equal((await call(f,'requester','/requests',request('paid_confirm',{subject_user_id:'requester'}))).status,400);
+ assert.equal((await call(f,'requester','/requests',request('paid_confirm',{confirmed:false}))).status,400);
+ await approve(f,'paid_confirm');assert.equal((await call(f,'requester','/requests',request('scope_confirm',{resource_id:'https://foreign.invalid'}))).status,409);
+}finally{f.close()}});
+test('stale HR, assignment and link proof cannot be approved',async()=>{for(const change of ["UPDATE mqa_hr_personnel SET status='inactive'","UPDATE mqa_access_assignments SET status='suspended'","DELETE FROM mqa_microsoft_link_audit"]){const f=fixture();try{
+ await approve(f,'paid_confirm');const id=await newRequest(f,request('scope_confirm',{resource_id:'hr'}));f.sqlite.exec(change);
+ assert.equal((await review(f,'reviewer',id)).status,409);assert.equal(count(f,'mqa_workplace_scope_approvals'),0);
+ assert.equal(f.sqlite.prepare('SELECT status FROM mqa_workplace_approval_requests WHERE id=?').get(id).status,'pending');
+}finally{f.close()}}});
+test('rejecting a request cannot create a managed approval; duplicate pending request blocked',async()=>{const f=fixture();try{
+ const id=await newRequest(f);assert.equal((await call(f,'requester','/requests',request())).status,409);
+ assert.equal((await review(f,'reviewer',id,'rejected')).status,200);assert.equal(count(f,'mqa_workplace_paid_approvals'),0);
+ assert.equal((await review(f,'reviewer',id)).status,409);
+}finally{f.close()}});
+test('paid revoke also revokes all scopes, later paid confirmation does not resurrect them',async()=>{const f=fixture();try{
+ const paid=await approve(f,'paid_confirm');await approve(f,'scope_confirm',{resource_id:'hr'});await approve(f,'scope_confirm',{resource_id:'executive'});
+ await approve(f,'paid_revoke',{target_approval_id:paid});assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_workplace_scope_approvals WHERE status='active'").get().n,0);
+ assert.equal(f.sqlite.prepare('SELECT status FROM mqa_workplace_paid_approvals').get().status,'revoked');
+ await approve(f,'paid_confirm');assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_workplace_scope_approvals WHERE status='active'").get().n,0);
+ const scope=await approve(f,'scope_confirm',{resource_id:'hr'});await approve(f,'scope_revoke',{target_approval_id:scope});
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_workplace_scope_approvals WHERE status='active'").get().n,0);
+}finally{f.close()}});
+test('race at batch commit fails closed and rolls back approval/audit',async()=>{const f=fixture();try{
+ const id=await newRequest(f);const original=f.db.batch;f.db.batch=async statements=>{f.sqlite.exec("UPDATE mqa_access_assignments SET status='ended'");return original(statements)};
+ assert.equal((await review(f,'reviewer',id)).status,409);assert.equal(count(f,'mqa_workplace_paid_approvals'),0);assert.equal(count(f,'mqa_access_audit'),2);
+ assert.equal(f.sqlite.prepare('SELECT status FROM mqa_workplace_approval_requests WHERE id=?').get(id).status,'pending');
+}finally{f.close()}});
+test('only a verified executive can inspect an eligible employee target and current assignments',async()=>{const f=fixture();try{
+ const a=await call(f,'requester','/employee?user_id=staff');assert.equal(a.status,200);assert.equal(a.employee.id,'staff');assert.equal(a.employee.assignments[0].assignment_id,'assignment');
+ assert.equal((await call(f,'other','/employee?user_id=staff')).status,403);
+ assert.equal((await call(f,'requester','/employee?user_id=requester')).status,403);
+ assert.equal((await call(f,'requester','/employee?user_id=staff&role=ceo')).status,400);
+}finally{f.close()}});
+test('reviewer session revocation or requester executive role removal during commit prevents approval',async()=>{for(const change of ["UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-reviewer'","DELETE FROM user_roles WHERE user_id='requester'"]){const f=fixture();try{
+ const id=await newRequest(f);const orig=f.db.batch;f.db.batch=async statements=>{f.sqlite.exec(change);return orig(statements)};
+ assert.equal((await review(f,'reviewer',id)).status,409);assert.equal(count(f,'mqa_workplace_paid_approvals'),0);assert.equal(count(f,'mqa_access_audit'),2);
+}finally{f.close()}}});
