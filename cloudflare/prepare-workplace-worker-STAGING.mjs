@@ -1,0 +1,59 @@
+// Generates a LOCAL, review-only candidate from the exact inspected current production source.
+// Never uploads the full Worker, enables a feature flag, provisions SharePoint, or deploys anything.
+// Usage: node prepare-workplace-worker-STAGING.mjs <verified-worker.js> <new-private-directory>
+import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {join,resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const EXPECTED_SHA='8a7f4d1b0b279139af8f3722662a50c5f34ecfeb656e1387275cd60fdd85ffd3';
+const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs'];
+const matchOnce=(src,anchor,sub)=>{
+ if(src.split(anchor).length!==2)throw Error('Verified source anchor changed; stop and inspect current version');
+ return src.replace(anchor,sub);
+};
+export function constructCandidate(original){
+ if(createHash('sha256').update(original).digest('hex')!==EXPECTED_SHA)throw Error('Production source hash changed; re-verify before preparing candidate');
+ let src=original;
+ src=matchOnce(src,'    token: rawToken,\n    expires_at: expiresAt','    token: rawToken,\n    expires_at: expiresAt,\n    session_id: sessionId');
+ src=matchOnce(src,'return {tenant_id:tenant,object_id:claims.oid};','return {tenant_id:tenant,object_id:claims.oid,expires_at:new Date(claims.exp*1000).toISOString()};');
+ src=matchOnce(src,'    const session=await createSession(env,link.id);\n    return reply({ok:true,session_token:session.token,expires_at:session.expires_at,user:',
+ `    const session=await createSession(env,link.id);
+    // Staging-only: attach a proof to the new, existing Portal session after verified Microsoft sign-in.
+    // Failure must not disrupt the existing sign-in workflow or grant Workplace access.
+    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true'){
+      try{await bindLiveMicrosoftSession({env,session:{session_id:session.session_id,user_id:link.id},identity});}
+      catch{console.warn('Workplace identity proof unavailable');}
+    }
+    return reply({ok:true,session_token:session.token,expires_at:session.expires_at,user:`);
+ const routerAnchor="    if (url.pathname.startsWith('/access-api/')) {";
+ src=matchOnce(src,routerAnchor,`    // Disabled by default: no new production paths/permission changes when absent.
+    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
+       ['/access-api/workplace-resources','/access-api/my-workplaces','/access-api/my-workplace-navigation'].includes(url.pathname)){
+      try {
+        const services=createLiveWorkplaceServices({env,getSessionUser,
+          canViewHomeResource:async session=>(await getUserRoles(env,session.user_id)).some(r=>
+            ['ceo','coo','administrator','system_administrator'].includes(String(r).toLowerCase().replace(/[\\s-]+/g,'_'))),
+          sharePoint:null // Deliberately unconnected: fail closed; never treat configuration or UI as access proof.
+        });
+        const res=url.pathname==='/access-api/my-workplace-navigation'
+          ?await handleWorkplaceNavigation(request,services)
+          :await handleWorkplaceAccess(request,services);
+        const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
+        headers.set('Vary','Origin, Authorization, Cookie');
+        return new Response(res.body,{status:res.status,headers});
+      }catch{return json(request,{ok:false,error:'Workplace service unavailable'},503);}
+    }
+`+routerAnchor);
+ const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
+ "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
+ "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
+ return imports+src;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ const [input,out]=process.argv.slice(2);if(!input||!out)throw Error('Verified original source path and new private directory required');
+ const candidate=constructCandidate(await readFile(input,'utf8'));
+ await mkdir(out,{mode:0o700}); // refuses to overwrite existing folder
+ await writeFile(join(out,'worker.mjs'),candidate,{flag:'wx',mode:0o600});
+ for(const name of modules)await copyFile(fileURLToPath(new URL(name,import.meta.url)),join(out,name));
+ console.log('Private staging candidate generated. No deployment, binding writes, or production migration.');
+}
