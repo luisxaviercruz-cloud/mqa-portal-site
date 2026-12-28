@@ -5,12 +5,32 @@ import {readFileSync} from 'node:fs';
 import {handleWorkplaceApprovalAdmin} from '../cloudflare/workplace-approval-admin.mjs';
 import {bindLiveMicrosoftSession} from '../cloudflare/workplace-live-schema.mjs';
 import {HOME_SITE} from '../cloudflare/workplace-membership-plan.mjs';
-import {createConfiguredHomeProof,executeHomePilotGrant,executeHomePilotRevoke,readManagedHomeEntitlement} from '../cloudflare/workplace-home-provisioning.mjs';
+import {configuredHomeConnector,createConfiguredHomeProof,executeHomePilotGrant,executeHomePilotRevoke,readManagedHomeEntitlement} from '../cloudflare/workplace-home-provisioning.mjs';
+import {generateKeyPairSync} from 'node:crypto';
 const tid='11111111-1111-4111-8111-111111111111',oid='22222222-2222-4222-8222-222222222222';
 const now=Date.parse('2026-12-25T12:00:00Z');
 const session={session_id:'session',user_id:'staff'};
 const date='2026-12-24 12:00:00';
 const end='2026-12-25T13:00:00Z';
+test('runtime wiring permits only the actually approved tenant/app/group/owner/read role and defaults writes off',()=>{
+ const approved={tenant_id:tid,app_id:'55555555-5555-4555-8555-555555555555',group_id:77,owner_id:9,read_role_id:1073741826};
+ const pem=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'}).toString();
+ const env={MQA_WORKPLACE_NATIVE_READ_ENABLED:'true',MQA_WORKPLACE_APPROVED_HOME_CONFIG:JSON.stringify(approved),MS_TENANT_ID:approved.tenant_id,
+  MS_CLIENT_ID:'33333333-3333-4333-8333-333333333333',MQA_WORKPLACE_SPO_TENANT_ID:approved.tenant_id,
+  MQA_WORKPLACE_SPO_APP_ID:approved.app_id,MQA_WORKPLACE_HOME_GROUP_ID:'77',MQA_WORKPLACE_HOME_GROUP_OWNER_ID:'9',
+  MQA_WORKPLACE_HOME_READ_ROLE_ID:'1073741826',MQA_WORKPLACE_HOME_READ_HIGH:'176',MQA_WORKPLACE_HOME_READ_LOW:'138612833',
+  MQA_WORKPLACE_SPO_AAD_ISSUER:'synthetic',MQA_WORKPLACE_HOME_PAGE_PATH:'/SitePages/Home.aspx',MQA_WORKPLACE_HOME_GROUP_REVIEWED:'true',
+  MQA_WORKPLACE_SPO_CERT_SHA256:'A'.repeat(43),MQA_WORKPLACE_SPO_PRIVATE_KEY_PEM:pem};
+ let calls=0;const opts={fetcher:()=>{calls++;throw Error('not permitted');}};
+ assert.equal(configuredHomeConnector(env,opts)?.config.write_enabled,false);
+ for(const override of [{MQA_WORKPLACE_NATIVE_READ_ENABLED:'false'},{MQA_WORKPLACE_HOME_GROUP_ID:'4'},
+  {MQA_WORKPLACE_HOME_GROUP_OWNER_ID:'3'},{MQA_WORKPLACE_HOME_READ_ROLE_ID:'1073741827'},
+  {MQA_WORKPLACE_SPO_TENANT_ID:oid,MS_TENANT_ID:oid},{MQA_WORKPLACE_SPO_APP_ID:'44444444-4444-4444-8444-444444444444'},
+  {MS_CLIENT_ID:approved.app_id},{MQA_WORKPLACE_HOME_GROUP_REVIEWED:'false'},{MQA_WORKPLACE_APPROVED_HOME_CONFIG:'{}'},{MQA_WORKPLACE_APPROVED_HOME_CONFIG:JSON.stringify({...approved,group_id:4})}]){
+  assert.equal(configuredHomeConnector({...env,...override},opts),null);
+ }
+ assert.equal(calls,0);
+});
 const migration=n=>readFileSync(new URL('../database/'+n,import.meta.url),'utf8');
 function fixture(){
  const sqlite=new DatabaseSync(':memory:');
@@ -134,3 +154,4 @@ test('only exact independently evidenced managed revocation removes the dedicate
  assert.deepEqual(c.ops.map(x=>x.action),['add','remove']);assert.equal(ledger(f).remove_receipt_id,removal);
  assert.equal(ledger(f).status,'revoked');assert.equal(await entitlement(f),null);
 }finally{f.close()}});
+
