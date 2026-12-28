@@ -63,6 +63,57 @@ export async function handleWorkplaceConnectionCheck(request,services,clock=Date
    home_page_path:proof.home_page_path,read_high:proof.read_high,read_low:proof.read_low,observed_at:new Date(clock()).toISOString()}});
  }catch{return fail(503,'Connection check unavailable or native metadata could not be verified');}
 }
+// Independently gated executive self-check. Not an employee eligibility decision
+// or permission proof: executive access is never used to validate an ordinary employee.
+export async function handleWorkplacePilotReadiness(request,services,clock=Date.now){
+ const {env}=services,url=new URL(request.url);
+ if(url.pathname!==BASE+'/pilot-readiness')return null;
+ const enabled=()=>env.MQA_WORKPLACE_PILOT_READINESS_ENABLED==='true';
+ const automationOff=()=>['MQA_WORKPLACE_STAGE_ENABLED','MQA_WORKPLACE_NATIVE_READ_ENABLED','MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED'].every(k=>env[k]!=='true');
+ if(!enabled())return fail(404,'Pilot readiness unavailable');
+ if(url.search||request.method!=='GET')return fail(request.method!=='GET'?405:400,'Only the fixed read-only self-check is supported');
+ if(!automationOff())return fail(409,'Pilot readiness requires employee automation flags to remain off');
+ try{
+  const actor=await actorAuthority(services,request);
+  if(!actor)return fail(401,'Sign-in required');
+  if(!actor.executive)return fail(403,'Executive authorization required');
+  const db=env.DB;
+  async function current(){
+   const at=new Date(clock()).toISOString();
+   return !!await one(db,`SELECT 1 AS allowed FROM auth_sessions_v2 ss JOIN users u ON u.id=ss.user_id
+    WHERE ss.id=? AND ss.user_id=? AND ss.revoked_at IS NULL AND julianday(ss.expires_at)>julianday(?)
+    AND lower(u.status)='active' AND u.email_verified=1 AND ${executiveSql('ss.user_id','?')}`,actor.session_id,actor.id,at,at,at);
+  }
+  if(!await current())return fail(403,'Executive authorization changed');
+  const now=clock();
+  const home=await one(db,"SELECT resource_id,url,access_policy,permission,enabled FROM mqa_workplace_resources WHERE resource_id='sharepoint_home'");
+  if(!(home?.url==='https://mcultural.sharepoint.com/'&&home.access_policy==='approved_paid_employee'&&home.permission==='read'&&home.enabled===0))
+   return fail(409,'Disabled Home Site registration could not be verified');
+  const personnel=await one(db,"SELECT 1 AS found FROM mqa_hr_personnel WHERE user_id=? AND status='active' AND current_classification IN ('E','LD')",actor.id);
+  const assignments=(await getLiveApprovedAssignments(db,actor.id)).filter(a=>permittedAssignment(actor.id,a,now));
+  const identities=await all(db,"SELECT tenant_id,object_id FROM mqa_microsoft_identities WHERE user_id=? AND tenant_id=?",actor.id,env.MS_TENANT_ID);
+  const link=identities.length===1?await findApprovedMicrosoftLink(db,actor.id,identities[0].tenant_id,identities[0].object_id,now):null;
+  const employment=await getLiveApprovedEmployment(db,actor.id);
+  // Separate the current paid approval from role and identity; this is only an
+  // informational checklist, not authorization to act on a checkmarked item.
+  const stamp=x=>typeof x==='string'&&(/Z$|[+-]\d{2}:\d{2}$/i.test(x)||/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(x))
+   ?Date.parse(x.includes(' ')?x.replace(' ','T')+'Z':x):NaN;
+  const paid=!!(employment?.approved_request_verified===true&&employment.user_id===actor.id&&
+   employment.status==='active'&&employment.pay_class==='paid'&&employment.approved_by!==actor.id&&
+   stamp(employment.approved_at)<=now&&stamp(employment.starts_at)<=now&&
+   (employment.ends_at===null||stamp(employment.ends_at)>now));
+  const requests=await one(db,"SELECT count(*) AS n FROM mqa_workplace_approval_requests WHERE subject_user_id=? AND status='pending'",actor.id);
+  const ledger=await one(db,"SELECT count(*) AS n FROM mqa_workplace_home_provisioning WHERE user_id=? AND status<>'revoked'",actor.id);
+  if(!await current())return fail(403,'Executive authorization changed');
+  if(!enabled()||!automationOff())return fail(409,'Pilot readiness configuration changed');
+  return response(200,{ok:true,pilot_readiness:{
+   scope:'signed_in_executive_only',account_verified:true,home_registration_disabled:true,employee_automation_off:true,
+   hr_record_present:!!personnel,approved_assignment_present:assignments.length>0,approved_link_present:!!link,
+   current_paid_approval_present:paid,pending_request_present:Number(requests.n)>0,managed_home_record_present:Number(ledger.n)>0,
+   employee_access_verified:false,pilot_write_allowed:false,requires_separate_nonadmin_test:true,
+   observed_at:new Date(clock()).toISOString()}});
+ }catch{return fail(503,'Pilot readiness unavailable');}
+}
 const permittedAssignment=(userId,a,now)=>eligiblePaidEmployee({userId,assignments:[a],employment:{user_id:userId,status:'active',pay_class:'paid',approved_request_verified:true,approved_by:a.approved_by,approved_at:a.approved_at,starts_at:a.starts_at,ends_at:a.ends_at},now});
 async function snapshot(db,tenant,d,now){
  const u=d.subject_user_id;
