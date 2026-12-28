@@ -33,6 +33,13 @@ export function constructCandidate(original){
       headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
       return new Response(res.body,{status:res.status,headers});
     }
+    // Independently gated, read-only executive self-check; never enable employee automation here.
+    if(url.pathname==='/access-api/workplace-admin/pilot-readiness'){
+      const res=await handleWorkplacePilotReadiness(request,{env,getSessionUser,getUserRoles});
+      const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
+      headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
+      return new Response(res.body,{status:res.status,headers});
+    }
     if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
        ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/home-review','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
       const res=await handleWorkplaceApprovalAdmin(request,{env,getSessionUser,getUserRoles});
@@ -60,7 +67,7 @@ export function constructCandidate(original){
 `+routerAnchor);
  const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
  "import {createConfiguredHomeProof} from './workplace-home-provisioning.mjs';\n"+
- "import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck} from './workplace-approval-admin.mjs';\n"+
+ "import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck,handleWorkplacePilotReadiness} from './workplace-approval-admin.mjs';\n"+
  "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
  "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
  return imports+src;
