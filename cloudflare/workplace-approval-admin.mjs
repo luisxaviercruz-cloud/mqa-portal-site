@@ -3,6 +3,7 @@ import {getLiveApprovedAssignments,getLiveApprovedEmployment,findApprovedMicroso
 import {eligiblePaidEmployee} from './workplace-access-policy.mjs';
 import {WORKPLACE_CATALOG} from './workplace-navigation-policy.mjs';
 import {readHomeReview} from './workplace-home-review.mjs';
+import {lifecyclePreviewEnabled,readLifecyclePreview} from './workplace-lifecycle-preview.mjs';
 import {probeAuthorizedHomeConnection} from './workplace-sharepoint-connector.mjs';
 const BASE='/access-api/workplace-admin';
 const KINDS=['paid_confirm','scope_confirm','paid_revoke','scope_revoke'];
@@ -113,6 +114,30 @@ export async function handleWorkplacePilotReadiness(request,services,clock=Date.
    employee_access_verified:false,pilot_write_allowed:false,requires_separate_nonadmin_test:true,
    observed_at:new Date(clock()).toISOString()}});
  }catch{return fail(503,'Pilot readiness unavailable');}
+}
+// Independent read-only executive preview. No staged approval or Microsoft write routes
+// need to be enabled; never return individual employees or native permission evidence.
+export async function handleWorkplaceLifecyclePreview(request,services,clock=Date.now){
+ const {env}=services,url=new URL(request.url);
+ if(url.pathname!==BASE+'/lifecycle-preview')return null;
+ if(!lifecyclePreviewEnabled(env))return fail(404,'Lifecycle preview unavailable');
+ if(url.search||request.method!=='GET')return fail(request.method!=='GET'?405:400,'Only the fixed read-only lifecycle preview is supported');
+ try{
+  const actor=await actorAuthority(services,request);
+  if(!actor)return fail(401,'Sign-in required');
+  if(!actor.executive)return fail(403,'Executive authorization required');
+  async function current(){
+   const at=new Date(clock()).toISOString();
+   return !!await one(env.DB,`SELECT 1 AS allowed FROM auth_sessions_v2 ss JOIN users u ON u.id=ss.user_id
+    WHERE ss.id=? AND ss.user_id=? AND ss.revoked_at IS NULL AND julianday(ss.expires_at)>julianday(?)
+    AND lower(u.status)='active' AND u.email_verified=1 AND ${executiveSql('ss.user_id','?')}`,actor.session_id,actor.id,at,at,at);
+  }
+  if(!await current())return fail(403,'Executive authorization changed');
+  const preview=await readLifecyclePreview(env,clock());
+  if(!await current())return fail(403,'Executive authorization changed');
+  if(!lifecyclePreviewEnabled(env))return fail(409,'Lifecycle preview configuration changed');
+  return response(200,{ok:true,lifecycle_preview:preview});
+ }catch{return fail(503,'Lifecycle preview unavailable');}
 }
 const permittedAssignment=(userId,a,now)=>eligiblePaidEmployee({userId,assignments:[a],employment:{user_id:userId,status:'active',pay_class:'paid',approved_request_verified:true,approved_by:a.approved_by,approved_at:a.approved_at,starts_at:a.starts_at,ends_at:a.ends_at},now});
 async function snapshot(db,tenant,d,now){
