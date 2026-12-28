@@ -3,6 +3,7 @@ import {getLiveApprovedAssignments,getLiveApprovedEmployment,findApprovedMicroso
 import {eligiblePaidEmployee} from './workplace-access-policy.mjs';
 import {WORKPLACE_CATALOG} from './workplace-navigation-policy.mjs';
 import {readHomeReview} from './workplace-home-review.mjs';
+import {probeAuthorizedHomeConnection} from './workplace-sharepoint-connector.mjs';
 const BASE='/access-api/workplace-admin';
 const KINDS=['paid_confirm','scope_confirm','paid_revoke','scope_revoke'];
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results||[];
@@ -27,6 +28,40 @@ async function actorAuthority({env,getSessionUser,getUserRoles},request){
  // Re-use the current Admin executive authority; do not promote ordinary Administrator.
  const founder=roles.includes('ceo')||roles.includes('coo')||!!(await one(env.DB,"SELECT 1 AS allowed FROM mqa_access_assignments a JOIN mqa_access_positions p ON p.id=a.position_id WHERE a.user_id=? AND a.status='active' AND p.active=1 AND p.code IN ('founder_ceo','cofounder_coo') AND (a.starts_at IS NULL OR julianday(a.starts_at)<=julianday('now')) AND (a.ends_at IS NULL OR julianday(a.ends_at)>julianday('now')) LIMIT 1",user.user_id));
  return {id:user.user_id,session_id:user.session_id,executive:founder,viewer:founder||roles.includes('administrator')||roles.includes('system_administrator')};
+}
+// Independently gated, read-only connection verification. No paid approval,
+// staged ledger, native membership or employee access activation is needed.
+// Never respond with credentials, raw provider errors or full connector evidence.
+export async function handleWorkplaceConnectionCheck(request,services,clock=Date.now){
+ const {env}=services,url=new URL(request.url);
+ if(url.pathname!==BASE+'/connection-check')return null;
+ if(env.MQA_WORKPLACE_CONNECTION_CHECK_ENABLED!=='true')return fail(404,'Connection check unavailable');
+ if(url.search||request.method!=='GET')return fail(request.method!=='GET'?405:400,'Only the fixed read-only connection check is supported');
+ const employeeFlagsOff=()=>['MQA_WORKPLACE_STAGE_ENABLED','MQA_WORKPLACE_NATIVE_READ_ENABLED','MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED'].every(k=>env[k]!=='true');
+ if(!employeeFlagsOff())return fail(409,'Connection check requires employee automation flags to remain off');
+ try{
+  const actor=await actorAuthority(services,request);
+  if(!actor)return fail(401,'Sign-in required');
+  if(!actor.executive)return fail(403,'Executive authorization required');
+  async function current(){
+   const at=new Date(clock()).toISOString();
+   return !!await one(env.DB,`SELECT 1 AS allowed FROM auth_sessions_v2 ss JOIN users u ON u.id=ss.user_id
+    WHERE ss.id=? AND ss.user_id=? AND ss.revoked_at IS NULL AND julianday(ss.expires_at)>julianday(?)
+    AND lower(u.status)='active' AND u.email_verified=1 AND ${executiveSql('ss.user_id','?')}`,actor.session_id,actor.id,at,at,at);
+  }
+  if(!await current())return fail(403,'Executive authorization changed');
+  // Production routes do not accept or pass a caller-provided fetcher/probe.
+  // Injectable internal callback is for offline tests only.
+  const proof=await (services.probe??probeAuthorizedHomeConnection)(env);
+  if(!await current())return fail(403,'Executive authorization changed');
+  if(!employeeFlagsOff()||env.MQA_WORKPLACE_CONNECTION_CHECK_ENABLED!=='true')return fail(409,'Connection check configuration changed');
+  if(proof?.read_only_verified!==true||proof.owner_only_membership!==true||proof.self_join_disabled!==true||
+     typeof proof.home_page_path!=='string'||!/^\/SitePages\/[A-Za-z0-9][A-Za-z0-9 _.-]{0,150}\.aspx$/i.test(proof.home_page_path)||
+     proof.home_page_path.includes('..')||![proof.read_high,proof.read_low].every(x=>typeof x==='string'&&/^\d{1,10}$/.test(x)&&Number(x)<=0xffffffff))
+   return fail(503,'Connection check could not verify Home Site metadata');
+  return success({connection_check:{source:'worker_native_metadata',verified:true,employee_access_enabled:false,
+   home_page_path:proof.home_page_path,read_high:proof.read_high,read_low:proof.read_low,observed_at:new Date(clock()).toISOString()}});
+ }catch{return fail(503,'Connection check unavailable or native metadata could not be verified');}
 }
 const permittedAssignment=(userId,a,now)=>eligiblePaidEmployee({userId,assignments:[a],employment:{user_id:userId,status:'active',pay_class:'paid',approved_request_verified:true,approved_by:a.approved_by,approved_at:a.approved_at,starts_at:a.starts_at,ends_at:a.ends_at},now});
 async function snapshot(db,tenant,d,now){
