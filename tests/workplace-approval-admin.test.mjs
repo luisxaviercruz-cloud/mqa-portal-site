@@ -116,3 +116,76 @@ test('reviewer session revocation or requester executive role removal during com
  const id=await newRequest(f);const orig=f.db.batch;f.db.batch=async statements=>{f.sqlite.exec(change);return orig(statements)};
  assert.equal((await review(f,'reviewer',id)).status,409);assert.equal(count(f,'mqa_workplace_paid_approvals'),0);assert.equal(count(f,'mqa_access_audit'),2);
 }finally{f.close()}}});
+
+const addReviewLedger=f=>f.sqlite.exec(migration('mqa-workplace-home-provisioning-STAGING.sql'));
+function recordGrant(f,approval,status='provisioned'){
+ const decision=f.sqlite.prepare('SELECT decision_id FROM mqa_workplace_approval_requests WHERE id=?').get(approval).decision_id;
+ const receipt=status==='provisioned'?'33333333-3333-4333-8333-333333333333':null;
+ f.sqlite.prepare(`INSERT INTO mqa_workplace_home_provisioning(id,user_id,tenant_id,object_id,approval_request_id,approval_decision_id,
+ site_group_id,site_principal_id,status,requested_at,updated_at,add_receipt_id,add_confirmed_at)
+ VALUES('test-operation','staff',?,?,?,?,?,?,?, ?,?,?,?)`).run(tid,oid,approval,decision,99,99,status,date,date,receipt,receipt?date:null);
+}
+test('Home access review is GET only, verifies current executive session, and fails closed without ledger',async()=>{const f=fixture();try{
+ const path='/home-review';
+ assert.equal((await call(f,null,path)).status,401);
+ assert.equal((await call(f,'other',path)).status,403);
+ assert.equal((await call(f,'staff',path)).status,403);
+ assert.equal((await call(f,'requester',path,{})).status,405);
+ assert.equal((await call(f,'requester',path+'?user_id=staff')).status,400);
+ assert.equal((await call(f,'requester',path)).status,503);
+ addReviewLedger(f);
+ const empty=await call(f,'requester',path);
+ assert.equal(empty.home_review.native_access_verified,false);assert.equal(empty.home_review.total,0);
+ f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-requester'");
+ assert.equal((await call(f,'requester',path)).status,403);
+}finally{f.close()}});
+test('Home review distinguishes paid approval from prior provisioning and never returns identifiers or live access proof',async()=>{const f=fixture();try{
+ addReviewLedger(f);const a=await approve(f,'paid_confirm');
+ let r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'paid_approval_recorded');
+ recordGrant(f,a);
+ const before=f.sqlite.prepare('SELECT total_changes() n').get().n;
+ r=await call(f,'reviewer','/home-review');assert.equal(r.status,200);assert.equal(r.home_review.records[0].state,'recorded_provisioned');
+ assert.deepEqual(Object.keys(r.home_review.records[0]).sort(),['first_name','last_name','recorded_at','state','user_id']);
+ assert.equal(r.home_review.native_access_verified,false);assert.equal(r.home_review.source,'portal_ledger_only');
+ assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
+ assert.ok(!JSON.stringify(r).includes(tid));assert.ok(!JSON.stringify(r).includes(oid));
+}finally{f.close()}});
+test('Home review prioritizes unresolved or changed conditions even after HR/account deactivation',async()=>{const f=fixture();try{
+ addReviewLedger(f);const a=await approve(f,'paid_confirm');recordGrant(f,a);
+ f.sqlite.exec("UPDATE users SET status='inactive' WHERE id='staff'; UPDATE mqa_hr_personnel SET status='inactive'");
+ let r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'recorded_conditions_changed');
+ for(const state of ['pending_add','manual_review']){
+  f.sqlite.prepare("UPDATE mqa_workplace_home_provisioning SET status=?").run(state);
+  r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,state);
+ }
+ assert.equal(r.home_review.total,1);
+}finally{f.close()}});
+test('Home review detects changed identity, ended assignment and explicit paid revocation without treating them as native removal',async()=>{for(const sql of [
+ "UPDATE mqa_microsoft_identities SET object_id='44444444-4444-4444-8444-444444444444'",
+ "UPDATE mqa_access_assignments SET status='ended'",
+ "UPDATE mqa_workplace_paid_approvals SET status='revoked'"
+ ]){const f=fixture();try{
+ addReviewLedger(f);const a=await approve(f,'paid_confirm');recordGrant(f,a);f.sqlite.exec(sql);
+ const r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'recorded_conditions_changed');assert.equal(r.home_review.native_access_verified,false);
+ }finally{f.close()}}});
+test('Home review returns bounded records and does not hide pending reconciliation behind eligible people',async()=>{const f=fixture();try{
+ addReviewLedger(f);const a=await approve(f,'paid_confirm');recordGrant(f,a,'manual_review');
+ for(let i=0;i<105;i++){
+  const user='synthetic-'+i,hr='hr-'+i;
+  f.sqlite.prepare("INSERT INTO users VALUES(?,'active',1,'Synthetic',?)").run(user,user);
+  f.sqlite.prepare("INSERT INTO mqa_hr_personnel VALUES(?,?,'E','active')").run(hr,user);
+  f.sqlite.prepare("INSERT INTO mqa_workplace_paid_approvals VALUES(?,?,?,'active','paid','requester','reviewer',?,?,NULL)").run('paid-'+i,user,hr,date,date);
+ }
+ const r=await call(f,'requester','/home-review');assert.equal(r.home_review.total,106);assert.equal(r.home_review.records.length,100);
+ assert.equal(r.home_review.records[0].state,'manual_review');assert.equal(r.home_review.records[0].user_id,'staff');
+}finally{f.close()}});
+test('Home review distinguishes pending removal, recorded revocation and new paid approval',async()=>{const f=fixture();try{
+ addReviewLedger(f);const paid=await approve(f,'paid_confirm');recordGrant(f,paid);
+ const revoked=await approve(f,'paid_revoke',{target_approval_id:paid});
+ f.sqlite.prepare("UPDATE mqa_workplace_home_provisioning SET status='pending_remove',revoke_request_id=?").run(revoked);
+ let r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'pending_remove');
+ f.sqlite.prepare("UPDATE mqa_workplace_home_provisioning SET status='revoked',remove_confirmed_at=?").run(date);
+ r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'recorded_revoked');
+ await approve(f,'paid_confirm');
+ r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'paid_approval_recorded');assert.equal(r.home_review.total,1);
+}finally{f.close()}});
