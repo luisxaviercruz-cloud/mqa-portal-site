@@ -2,7 +2,7 @@
 // The only wireable public functionality is READ verification. The internal
 // pilot methods are NOT exposed via HTTP, a cron, an approval callback, or login.
 import {HOME_SITE,planHomeMembership} from './workplace-membership-plan.mjs';
-import {createNativeHomeConnector,createSharePointTokenProvider,createHomeProofAdapter} from './workplace-sharepoint-connector.mjs';
+import {approvedHomeProvisioning,createNativeHomeConnector,createSharePointTokenProvider,createHomeProofAdapter} from './workplace-sharepoint-connector.mjs';
 import {getLiveApprovedEmployment,getLiveApprovedAssignments,findApprovedMicrosoftLink} from './workplace-live-schema.mjs';
 import {getMicrosoftSessionProof} from './workplace-session-identity.mjs';
 import {eligiblePaidEmployee} from './workplace-access-policy.mjs';
@@ -49,9 +49,11 @@ export async function readManagedHomeEntitlement(db,{userId,groupId,tenantId}){
 export function configuredHomeConnector(env,{fetcher=fetch,clock=Date.now}={}){
  if(env.MQA_WORKPLACE_NATIVE_READ_ENABLED!=='true')return null;
  const tenantId=env.MQA_WORKPLACE_SPO_TENANT_ID,appId=env.MQA_WORKPLACE_SPO_APP_ID;
- if(!sameGuid(tenantId,env.MS_TENANT_ID)||!isGuid(appId)||sameGuid(appId,env.MS_CLIENT_ID))return null;
+ const approved=approvedHomeProvisioning(env);
+ if(!approved||!sameGuid(tenantId,env.MS_TENANT_ID)||!sameGuid(tenantId,approved.tenant_id)||
+    !sameGuid(appId,approved.app_id)||sameGuid(appId,env.MS_CLIENT_ID))return null;
  const groupId=Number(env.MQA_WORKPLACE_HOME_GROUP_ID),ownerId=Number(env.MQA_WORKPLACE_HOME_GROUP_OWNER_ID);
- if(!num(groupId)||!num(ownerId))return null;
+ if(groupId!==approved.group_id||ownerId!==approved.owner_id||Number(env.MQA_WORKPLACE_HOME_READ_ROLE_ID)!==approved.read_role_id)return null;
  try{
   const config={...HOME_SITE,tenant_id:tenantId,group_id:groupId,owner_id:ownerId,
    read_role_id:Number(env.MQA_WORKPLACE_HOME_READ_ROLE_ID),read_high:env.MQA_WORKPLACE_HOME_READ_HIGH,
@@ -205,3 +207,4 @@ export async function executeHomePilotRevoke({env,userId,requestId,connector,ver
   return result('revoked','Managed Home group membership absent; independent site access unchanged');
  }catch{if(op)await review(db,op,clock);return result('manual_review','Unverified revocation outcome; reconcile before retry');}
 }
+
