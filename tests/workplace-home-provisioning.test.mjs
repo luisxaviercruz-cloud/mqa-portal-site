@@ -175,3 +175,93 @@ test('isolated test identity does not become a paid employee or receive a native
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_workplace_paid_approvals WHERE user_id='pilot'").get().n,0);
  assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
 }finally{f.close()}});
+
+import {handleWorkplaceLifecyclePreview} from '../cloudflare/workplace-approval-admin.mjs';
+const previewOn=f=>{
+ f.env.MQA_WORKPLACE_LIFECYCLE_PREVIEW_ENABLED='true';
+ f.env.MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED='false';
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=0");
+};
+const preview=async(f,user='requester',method='GET',query='')=>{
+ const r=await handleWorkplaceLifecyclePreview(new Request('https://test.invalid/access-api/workplace-admin/lifecycle-preview'+query,{method}),{
+  env:f.env,getSessionUser:async()=>user?{user_id:user,session_id:'session-'+user}:null,getUserRoles:async(_,u)=>({requester:['CEO'],reviewer:['COO'],other:['Administrator'],staff:['employee']}[u]||[])
+ },()=>now);
+ return {status:r.status,...await r.json()};
+};
+const assertPreview=async(f,state,total=1)=>{
+ const before=f.sqlite.prepare('SELECT total_changes() n').get().n;
+ const result=await preview(f);
+ assert.equal(result.status,200,JSON.stringify(result));
+ const report=result.lifecycle_preview;
+ assert.equal(report.total,total);assert.equal(report.counts[state],total);
+ assert.equal(report.native_access_verified,false);assert.equal(report.automatic_writes_enabled,false);
+ assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
+ assert.ok(!JSON.stringify(report).includes(tid));assert.ok(!JSON.stringify(report).includes(oid));
+ return report;
+};
+test('lifecycle preview is disabled by default and limited to current independent executive sessions',async()=>{const f=fixture();try{
+ assert.equal((await preview(f)).status,404);
+ previewOn(f);
+ assert.equal((await preview(f,null)).status,401);
+ assert.equal((await preview(f,'other')).status,403);
+ assert.equal((await preview(f,'staff')).status,403);
+ assert.equal((await preview(f,'requester','POST')).status,405);
+ assert.equal((await preview(f,'requester','GET','?user_id=staff')).status,400);
+ await assertPreview(f,'no_current_approval',0);
+ f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25T11:00:00Z' WHERE id='session-requester'");
+ assert.equal((await preview(f)).status,403);
+}finally{f.close()}});
+test('lifecycle preview cannot run with active registration, employee flags or missing migration',async()=>{const f=fixture();try{
+ previewOn(f);
+ for(const k of ['MQA_WORKPLACE_STAGE_ENABLED','MQA_WORKPLACE_NATIVE_READ_ENABLED','MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED']){
+  f.env[k]='true';assert.equal((await preview(f)).status,404);f.env[k]='false';
+ }
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=1");
+ assert.equal((await preview(f)).status,503);
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=0; DROP TABLE mqa_workplace_home_provisioning");
+ assert.equal((await preview(f)).status,503);
+}finally{f.close()}});
+test('lifecycle preview distinguishes pending executive approval, current candidate and missing identity; no remote access',async()=>{const f=fixture();try{
+ previewOn(f);
+ const id=await newRequest(f);
+ await assertPreview(f,'awaiting_paid_approval');
+ assert.equal((await review(f,'reviewer',id)).status,200);
+ await assertPreview(f,'grant_candidate_check_native');
+ f.sqlite.exec("DELETE FROM mqa_microsoft_link_audit");
+ await assertPreview(f,'identity_review');
+ f.sqlite.exec("UPDATE mqa_hr_personnel SET status='inactive' WHERE id='hr1'");
+ await assertPreview(f,'approval_or_role_review');
+}finally{f.close()}});
+test('lifecycle preview refuses missing or duplicate approved decision audit and altered department',async()=>{const f=fixture();try{
+ await approve(f,'paid_confirm');previewOn(f);
+ await assertPreview(f,'grant_candidate_check_native');
+ f.sqlite.exec("INSERT INTO mqa_access_audit SELECT 'duplicate',actor_user_id,subject_user_id,action,details_json FROM mqa_access_audit WHERE action='workplace_request_approved'");
+ await assertPreview(f,'approval_or_role_review');
+ f.sqlite.exec("DELETE FROM mqa_access_audit WHERE id='duplicate'; UPDATE mqa_access_assignments SET department_id=NULL WHERE id='assignment'");
+ await assertPreview(f,'approval_or_role_review');
+}finally{f.close()}});
+test('lifecycle preview prioritizes pending removal, changed eligibility and explicit revocation without removing anything',async()=>{const f=fixture();try{
+ const id=await setup(f),c=makeConnector();assert.equal((await grant(f,c)).status,'provisioned');previewOn(f);
+ await assertPreview(f,'recorded_managed_check_native');
+ f.sqlite.exec("UPDATE mqa_access_assignments SET ends_at='2026-12-25T11:59:00Z' WHERE id='assignment'");
+ await assertPreview(f,'eligibility_changed_review');
+ f.sqlite.exec("UPDATE mqa_access_assignments SET ends_at=NULL WHERE id='assignment'");
+ const rq=await newRequest(f,request('paid_revoke',{target_approval_id:id}));
+ await assertPreview(f,'pending_revocation_review');
+ assert.equal((await review(f,'reviewer',rq)).status,200);
+ await assertPreview(f,'removal_provenance_required');
+ assert.deepEqual(c.ops.map(x=>x.action),['add']);assert.equal(c.present(),true);
+ f.sqlite.exec("DELETE FROM mqa_access_audit WHERE action='workplace_request_approved' AND json_extract(details_json,'$.kind')='paid_revoke'");
+ await assertPreview(f,'eligibility_changed_review');
+}finally{f.close()}});
+test('lifecycle preview quarantines uncertain native operations and never proposes retry',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector({ambiguous:true});assert.equal((await grant(f,c)).status,'manual_review');previewOn(f);
+ await assertPreview(f,'manual_review');
+ f.sqlite.exec("UPDATE mqa_workplace_home_provisioning SET status='pending_add'");
+ await assertPreview(f,'pending_write_review');assert.equal(c.ops.length,1);
+}finally{f.close()}});
+test('lifecycle preview recognizes removed record and never treats it as permission proof',async()=>{const f=fixture();try{
+ const paidId=await setup(f),c=makeConnector();assert.equal((await grant(f,c)).status,'provisioned');const rq=await approve(f,'paid_revoke',{target_approval_id:paidId});
+ assert.equal((await executeHomePilotRevoke({env:f.env,userId:'staff',requestId:rq,connector:c,verifyOwnership:ownership,clock:()=>now})).status,'revoked');
+ previewOn(f);await assertPreview(f,'recorded_revoked');assert.equal(c.ops.length,2);
+}finally{f.close()}});
