@@ -14,6 +14,32 @@
   if(!panel)return {refresh:()=>{}};
   const status=panel.querySelector('[role=status]'),form=panel.querySelector('form'),review=panel.querySelector('#workplace-request-list'),refresh=panel.querySelector('#workplace-approval-refresh');
   const employee=field(form,'subject_user_id'),kind=field(form,'kind'),assignment=field(form,'assignment_id'),resource=field(form,'resource_id'),prior=field(form,'target_approval_id'),confirm=field(form,'confirmed');
+  const homeReview=panel.querySelector('#workplace-home-review'),homeStatus=panel.querySelector('#workplace-home-review-status'),homeList=panel.querySelector('#workplace-home-review-list');
+  const homeStates={
+   manual_review:['Manual review required','Uncertain native outcome. Reconcile before any retry.','#a72836'],
+   pending_remove:['Removal pending','Recorded operation is unresolved. Do not retry automatically.','#a72836'],
+   pending_add:['Addition pending','Recorded operation is unresolved. Do not retry automatically.','#a36c13'],
+   recorded_conditions_changed:['Recorded conditions changed','Prior grant may need review. Verify native membership and current approvals separately.','#a72836'],
+   paid_approval_recorded:['Paid approval recorded','No current managed grant recorded. Native access not checked.','#a36c13'],
+   recorded_provisioned:['Prior grant recorded','Previous provisioning result only; current native access not checked.','#176b45'],
+   recorded_revoked:['Prior revocation recorded','Previous removal result only; independent access is not assessed.','#655a6b']
+  };
+  async function loadHomeReview(){
+   if(!homeReview||!homeStatus||!homeList)return;
+   homeReview.hidden=false;homeList.replaceChildren();homeStatus.textContent='Checking Home Site review records…';
+   try{
+    const r=(await call(PATH+'/home-review'))?.home_review;
+    if(r?.source!=='portal_ledger_only'||r.native_access_verified!==false||!Array.isArray(r.records)||!Number.isSafeInteger(r.total)||r.total<r.records.length||r.records.length>100||r.records.some(x=>!Object.hasOwn(homeStates,x.state)))throw Error('Unverified review');
+    homeStatus.textContent=r.total===0?'No managed Home Site review records. This does not mean nobody has SharePoint access.':
+     'Showing '+r.records.length+' of '+r.total+' recorded employees, with unresolved operations first.';
+    for(const record of r.records){
+     const [label,detail,color]=homeStates[record.state];
+     const card=text('article','','request-card');card.style.borderLeft='4px solid '+color;
+     card.append(text('strong',name({...record,id:record.user_id})),text('p',label,'muted'),text('p',detail),text('small','Last recorded: '+(record.recorded_at||'Unknown'),'muted'));
+     homeList.append(card);
+    }
+   }catch{homeList.replaceChildren();homeStatus.textContent='Review records unavailable. No current access can be inferred.';}
+  }
   let data=null,busy=false,selected=null,selectionVersion=0;
   const group=(el,visible)=>{el.closest('label').hidden=!visible;el.disabled=!visible;el.required=visible;};
   function renderTargets(){
@@ -48,6 +74,7 @@
   }
   async function load(prefix=''){
    if(busy)return;busy=true;refresh.disabled=true;form.hidden=true;review.replaceChildren();
+   if(homeReview){homeReview.hidden=true;homeList?.replaceChildren();}
    status.textContent='Checking secure Workplace approval service…';selectionVersion++;selected=null;form.querySelector('button[type=submit]').disabled=false;
    try{
     const result=await call(PATH);
@@ -58,6 +85,7 @@
     select(kind,Object.entries(actions).map(([value,label])=>({value,label})),'Choose access action');
     form.hidden=false;renderTargets();renderRequests();
     status.textContent=(prefix?prefix+' ':'')+'Approval service available. Native SharePoint provisioning is not connected.';
+    await loadHomeReview();
    }catch(_){data=null;status.textContent='Workplace approval service is not enabled or could not be verified. No access changes are available.';}
    finally{busy=false;refresh.disabled=false;}
   }
