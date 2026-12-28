@@ -5,7 +5,8 @@ import {HOME_SITE} from './workplace-membership-plan.mjs';
 const ROOT='https://mcultural.sharepoint.com';
 const SITE_COLLECTION='01669a98-2dbd-4cc0-b2fc-c3ba69856c18';
 const WEB='620c607e-2702-48b6-8f28-0106cd8f9713';
-export const HOME_GROUP_TITLE='MQA+ Paid Employees - Home Read';
+// SharePoint's actual group name has no plus sign; this does not change MQA+ branding.
+export const HOME_GROUP_TITLE='MQA Paid Employees - Home Read';
 const GUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const guid=v=>typeof v==='string'&&GUID.test(v);
 const eq=(a,b)=>guid(a)&&guid(b)&&a.toLowerCase()===b.toLowerCase();
@@ -100,6 +101,60 @@ function pathWith(path,query={}){
 const authTarget=target=>target&&target.resource_id===HOME_SITE.resource_id&&target.site_id===HOME_SITE.site_id&&
  target.url===HOME_SITE.url&&target.permission==='read';
 const homeProof=Object.freeze({...HOME_SITE,access_policy:'approved_paid_employee'});
+// The repository is public. Store the administrator-reviewed identifiers in a
+// server-only Worker setting, not source control. No request may supply this.
+export function approvedHomeProvisioning(env){
+ try{
+  const v=JSON.parse(env.MQA_WORKPLACE_APPROVED_HOME_CONFIG);
+  if(!v||Object.keys(v).sort().join(',')!=='app_id,group_id,owner_id,read_role_id,tenant_id'||
+    !guid(v.tenant_id)||!guid(v.app_id)||!eq(v.tenant_id,env.MS_TENANT_ID)||
+    !guid(env.MS_CLIENT_ID)||eq(v.app_id,env.MS_CLIENT_ID)||
+    !integer(v.group_id)||!integer(v.owner_id)||v.read_role_id!==1073741826)return null;
+  return Object.freeze(v);
+ }catch{return null;}
+}
+// Shared native evidence collector. No member enumeration or permission mutations.
+// All callers must supply a server-controlled GET implementation.
+async function readVerifiedHomeFacts(request,{group_id,owner_id,read_role_id}){
+ const base='/_api/web/sitegroups('+group_id+')';
+ const [site,web,rootFolder,group,roles]=await Promise.all([
+  request('/_api/site',{query:{'$select':'Id'}}),
+  request('/_api/web',{query:{'$select':'Id,Url,ServerRelativeUrl,HasUniqueRoleAssignments'}}),
+  request('/_api/web/rootfolder',{query:{'$select':'WelcomePage'}}),
+  request(base,{query:{'$select':'Id,Title,AllowMembersEditMembership,AllowRequestToJoinLeave,AutoAcceptRequestToJoinLeave,Owner/Id','$expand':'Owner'}}),
+  request('/_api/web/roleassignments/getbyprincipalid('+group_id+')',{query:{'$select':'PrincipalId,RoleDefinitionBindings/Id,RoleDefinitionBindings/RoleTypeKind,RoleDefinitionBindings/BasePermissions','$expand':'RoleDefinitionBindings'}})
+ ]);
+ const homePath='/'+String(rootFolder.WelcomePage).replace(/^\//,'');
+ if(!eq(site.Id,SITE_COLLECTION)||!eq(web.Id,WEB)||!(web.Url===ROOT||web.Url===ROOT+'/')||web.ServerRelativeUrl!=='/'||
+    web.HasUniqueRoleAssignments!==true||!pagePath(homePath)||group.Id!==group_id||group.Title!==HOME_GROUP_TITLE||
+    group.Owner?.Id!==owner_id||group.AllowMembersEditMembership!==false||
+    group.AllowRequestToJoinLeave!==false||group.AutoAcceptRequestToJoinLeave!==false||roles.PrincipalId!==group_id)throw generic();
+ const bindings=collection(roles.RoleDefinitionBindings);
+ if(bindings.length!==1||bindings[0].Id!==read_role_id||bindings[0].RoleTypeKind!==2)throw generic();
+ const mask=permissionMask(bindings[0].BasePermissions);
+ if(!isReadOnly(mask))throw generic();
+ return {home_page_path:homePath,read_high:String(mask>>32n),read_low:String(mask&0xffffffffn)};
+}
+/** Operator-only bootstrap. Uses the approved app + tenant and five exact Home
+ * GETs, never group members, employee records, arbitrary URLs or write requests.
+ * May run before any runtime feature flag is enabled. Not an HTTP endpoint.
+ * Returns only the safe pinned configuration evidence, never key/token/assertion.
+ */
+export async function probeAuthorizedHomeConnection(env,{fetcher=fetch,clock=Date.now}={}){
+ const pinned=approvedHomeProvisioning(env);
+ if(!pinned||!eq(env.MQA_WORKPLACE_SPO_TENANT_ID,pinned.tenant_id)||!eq(env.MQA_WORKPLACE_SPO_APP_ID,pinned.app_id))throw generic();
+ const getToken=createSharePointTokenProvider({tenantId:pinned.tenant_id,appId:pinned.app_id,
+  certificateSha256:env.MQA_WORKPLACE_SPO_CERT_SHA256,privateKeyPem:env.MQA_WORKPLACE_SPO_PRIVATE_KEY_PEM,fetcher,clock});
+ const request=async(path,{query={}}={})=>{
+  const auth=await getToken();
+  const res=await boundedFetch(fetcher,pathWith(path,query),{method:'GET',headers:{Authorization:'Bearer '+auth,Accept:'application/json;odata=nometadata'}});
+  return unwrap(await safeJson(res));
+ };
+ const facts=await readVerifiedHomeFacts(request,pinned);
+ return Object.freeze({...homeProof,tenant_id:pinned.tenant_id,app_id:pinned.app_id,group_id:pinned.group_id,
+  group_title:HOME_GROUP_TITLE,owner_id:pinned.owner_id,read_role_id:pinned.read_role_id,...facts,
+  read_only_verified:true,owner_only_membership:true,self_join_disabled:true,observed_at:iso(clock)});
+}
 /**
  * Construct only with administrator-reviewed server config and exact existing group
  * settings. No group creation, arbitrary site calls, sharing, or direct ACL editing.
@@ -128,21 +183,9 @@ export function createNativeHomeConnector({config,tokenForSharePoint,fetcher=fet
   return unwrap(await safeJson(res));
  };
  async function inspectGroup(){
-  const [site,web,rootFolder,group,roles]=await Promise.all([
-   request('/_api/site',{query:{'$select':'Id'}}),
-   request('/_api/web',{query:{'$select':'Id,Url,ServerRelativeUrl,HasUniqueRoleAssignments'}}),
-   request('/_api/web/rootfolder',{query:{'$select':'WelcomePage'}}),
-   request(base,{query:{'$select':'Id,Title,AllowMembersEditMembership,AllowRequestToJoinLeave,AutoAcceptRequestToJoinLeave,Owner/Id','$expand':'Owner'}}),
-   request('/_api/web/roleassignments/getbyprincipalid('+config.group_id+')',{query:{'$select':'PrincipalId,RoleDefinitionBindings/Id,RoleDefinitionBindings/RoleTypeKind,RoleDefinitionBindings/BasePermissions','$expand':'RoleDefinitionBindings'}})
-  ]);
-  if(!eq(site.Id,SITE_COLLECTION)||!eq(web.Id,WEB)||!(web.Url===ROOT||web.Url===ROOT+'/')||web.ServerRelativeUrl!=='/'||
-    web.HasUniqueRoleAssignments!==true||('/'+String(rootFolder.WelcomePage).replace(/^\//,''))!==config.home_page_path||group.Id!==config.group_id||group.Title!==HOME_GROUP_TITLE||
-    group.Owner?.Id!==config.owner_id||group.AllowMembersEditMembership!==false||
-    group.AllowRequestToJoinLeave!==false||group.AutoAcceptRequestToJoinLeave!==false||
-    roles.PrincipalId!==config.group_id)throw generic();
-  const bindings=collection(roles.RoleDefinitionBindings);
-  if(bindings.length!==1||bindings[0].Id!==config.read_role_id||bindings[0].RoleTypeKind!==2||
-    permissionMask(bindings[0].BasePermissions)!==expectedRole)throw generic();
+  const facts=await readVerifiedHomeFacts(request,config);
+  if(facts.home_page_path!==config.home_page_path||
+    permissionMask({High:facts.read_high,Low:facts.read_low})!==expectedRole)throw generic();
   return {...homeProof,tenant_id:config.tenant_id,group_id:config.group_id,
    integration_dedicated:true,read_only_verified:true,owner_only_membership:true,self_join_disabled:true,observed_at:iso(clock)};
  }
@@ -218,3 +261,4 @@ export function createHomeProofAdapter({native,readEntitlement,clock=Date.now}){
   }
  };
 }
+
