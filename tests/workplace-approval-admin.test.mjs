@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck} from '../cloudflare/workplace-approval-admin.mjs';
+import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck,handleWorkplacePilotReadiness} from '../cloudflare/workplace-approval-admin.mjs';
 const tid='11111111-1111-4111-8111-111111111111',oid='22222222-2222-4222-8222-222222222222';
 const now=Date.parse('2026-12-25T12:00:00Z');
 const session={session_id:'session',user_id:'staff'};
@@ -237,3 +237,57 @@ test('worker diagnostic suppresses raw errors and unverified metadata',async()=>
 test('worker diagnostic does not release result when executive session or flags change during request',async()=>{for(const change of [f=>f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-requester'"),f=>{f.env.MQA_WORKPLACE_STAGE_ENABLED='true'}]){
  const f=fixture();try{enableDiagnostic(f);const r=await diagnostic(f,'requester',{probe:async()=>{change(f);return connectionProof}});assert.ok([403,409].includes(r.status));assert.equal(r.data.connection_check,undefined);}finally{f.close()}
 }});
+
+const readinessPath='/access-api/workplace-admin/pilot-readiness';
+async function readiness(f,user,{method='GET',query='',sessionId,afterAuthority}={}){
+ const req=new Request('https://test.invalid'+readinessPath+query,{method});
+ const res=await handleWorkplacePilotReadiness(req,{env:f.env,
+  getSessionUser:async()=>user?{user_id:user,session_id:sessionId??'session-'+user}:null,
+  getUserRoles:async(_,u)=>{afterAuthority?.();return ({requester:['CEO'],reviewer:['COO'],other:['Administrator'],staff:['employee']}[u]||[])}},()=>now);
+ return {status:res.status,cache:res.headers.get('Cache-Control'),data:await res.json()};
+}
+function enableReadiness(f){f.sqlite.exec(migration('mqa-workplace-home-provisioning-STAGING.sql'));f.env.MQA_WORKPLACE_PILOT_READINESS_ENABLED='true'}
+test('pilot readiness default-off, exact fixed GET, rejects all enabling flags',async()=>{const f=fixture();try{
+ assert.equal((await readiness(f,'requester')).status,404);enableReadiness(f);
+ assert.equal((await readiness(f,'requester',{method:'POST'})).status,405);
+ assert.equal((await readiness(f,'requester',{query:'?user_id=staff'})).status,400);
+ for(const flag of ['MQA_WORKPLACE_STAGE_ENABLED','MQA_WORKPLACE_NATIVE_READ_ENABLED','MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED']){
+  f.env[flag]='true';assert.equal((await readiness(f,'requester')).status,409);delete f.env[flag];
+ }
+}finally{f.close()}});
+test('pilot readiness is executive only, with active session tied to same account',async()=>{const f=fixture();try{
+ enableReadiness(f);
+ assert.equal((await readiness(f,null)).status,401);
+ for(const user of ['staff','other'])assert.equal((await readiness(f,user)).status,403);
+ assert.equal((await readiness(f,'requester',{sessionId:'session-reviewer'})).status,403);
+ f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-requester'");
+ assert.equal((await readiness(f,'requester')).status,403);
+}finally{f.close()}});
+test('pilot readiness checks only the signed-in executive and never confirms or changes employee permissions',async()=>{const f=fixture();try{
+ enableReadiness(f);f.paid();const before=f.sqlite.prepare('SELECT total_changes() n').get().n;
+ const r=await readiness(f,'requester');
+ assert.equal(r.status,200);assert.equal(r.cache,'private, no-store');
+ assert.deepEqual(r.data.pilot_readiness,{scope:'signed_in_executive_only',account_verified:true,home_registration_disabled:true,employee_automation_off:true,
+  hr_record_present:false,approved_assignment_present:false,approved_link_present:false,current_paid_approval_present:false,
+  pending_request_present:false,managed_home_record_present:false,employee_access_verified:false,pilot_write_allowed:false,
+  requires_separate_nonadmin_test:true,observed_at:new Date(now).toISOString()});
+ assert.ok(!JSON.stringify(r).includes(tid));assert.ok(!JSON.stringify(r).includes('requester'));
+ assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
+}finally{f.close()}});
+test('pilot readiness refuses changed Home configuration or missing ledger without leaking errors',async()=>{const f=fixture();try{
+ enableReadiness(f);
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=1");
+ assert.equal((await readiness(f,'requester')).status,409);
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET enabled=0,url='https://other.invalid/'");
+ assert.equal((await readiness(f,'requester')).status,409);
+ f.sqlite.exec("UPDATE mqa_workplace_resources SET url='https://mcultural.sharepoint.com/'; DROP TABLE mqa_workplace_home_provisioning");
+ const r=await readiness(f,'requester');assert.equal(r.status,503);assert.equal(r.data.pilot_readiness,undefined);
+}finally{f.close()}});
+test('even a fully documented executive is not treated as an ordinary employee permission test',async()=>{const f=fixture();try{
+ enableReadiness(f);f.paid();
+ f.sqlite.exec("INSERT INTO mqa_access_positions(id,code,category,active) VALUES('founder','founder_ceo','executive',1); INSERT INTO mqa_access_assignments(id,user_id,position_id,status,approved_by,approved_at,created_by) VALUES('founder-assignment','staff','founder','active','reviewer','2026-12-24 12:00:00','requester')");
+ const r=await readiness(f,'staff',{sessionId:'session'});
+ assert.equal(r.status,200);const p=r.data.pilot_readiness;
+ for(const k of ['hr_record_present','approved_assignment_present','approved_link_present','current_paid_approval_present','requires_separate_nonadmin_test'])assert.equal(p[k],true,k);
+ assert.equal(p.employee_access_verified,false);assert.equal(p.pilot_write_allowed,false);
+}finally{f.close()}});
