@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const EXPECTED_SHA='8a7f4d1b0b279139af8f3722662a50c5f34ecfeb656e1387275cd60fdd85ffd3';
-const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs','workplace-membership-plan.mjs','workplace-sharepoint-connector.mjs','workplace-home-provisioning.mjs','workplace-home-review.mjs'];
+const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs','workplace-membership-plan.mjs','workplace-sharepoint-connector.mjs','workplace-home-provisioning.mjs','workplace-home-review.mjs','workplace-lifecycle-preview.mjs'];
 const matchOnce=(src,anchor,sub)=>{
  if(src.split(anchor).length!==2)throw Error('Verified source anchor changed; stop and inspect current version');
  return src.replace(anchor,sub);
@@ -40,6 +40,13 @@ export function constructCandidate(original){
       headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
       return new Response(res.body,{status:res.status,headers});
     }
+    // Read-only lifecycle preview, independent from all employee automation.
+    if(url.pathname==='/access-api/workplace-admin/lifecycle-preview'){
+      const res=await handleWorkplaceLifecyclePreview(request,{env,getSessionUser,getUserRoles});
+      const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
+      headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
+      return new Response(res.body,{status:res.status,headers});
+    }
     if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
        ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/home-review','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
       const res=await handleWorkplaceApprovalAdmin(request,{env,getSessionUser,getUserRoles});
@@ -67,7 +74,7 @@ export function constructCandidate(original){
 `+routerAnchor);
  const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
  "import {createConfiguredHomeProof} from './workplace-home-provisioning.mjs';\n"+
- "import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck,handleWorkplacePilotReadiness} from './workplace-approval-admin.mjs';\n"+
+ "import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck,handleWorkplacePilotReadiness,handleWorkplaceLifecyclePreview} from './workplace-approval-admin.mjs';\n"+
  "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
  "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
  return imports+src;
