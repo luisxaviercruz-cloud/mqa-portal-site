@@ -2,6 +2,7 @@
 import {getLiveApprovedAssignments,getLiveApprovedEmployment,findApprovedMicrosoftLink} from './workplace-live-schema.mjs';
 import {eligiblePaidEmployee} from './workplace-access-policy.mjs';
 import {WORKPLACE_CATALOG} from './workplace-navigation-policy.mjs';
+import {readHomeReview} from './workplace-home-review.mjs';
 const BASE='/access-api/workplace-admin';
 const KINDS=['paid_confirm','scope_confirm','paid_revoke','scope_revoke'];
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results||[];
@@ -142,15 +143,25 @@ function mutations(db,q,decisionId){
 }
 export async function handleWorkplaceApprovalAdmin(request,services,clock=Date.now){
  const url=new URL(request.url),path=url.pathname,method=request.method;
- if(![BASE,BASE+'/employee',BASE+'/requests',BASE+'/decision'].includes(path))return null;
+ if(![BASE,BASE+'/employee',BASE+'/home-review',BASE+'/requests',BASE+'/decision'].includes(path))return null;
  if(path===BASE+'/employee'?url.searchParams.size!==1||!url.searchParams.has('user_id'):url.search)return fail(400,'Unexpected query parameters');
- if(([BASE,BASE+'/employee'].includes(path)&&method!=='GET')||(![BASE,BASE+'/employee'].includes(path)&&method!=='POST'))return fail(405,'Method not allowed');
+ if(([BASE,BASE+'/employee',BASE+'/home-review'].includes(path)&&method!=='GET')||(![BASE,BASE+'/employee',BASE+'/home-review'].includes(path)&&method!=='POST'))return fail(405,'Method not allowed');
  try{
   const actor=await actorAuthority(services,request);
   if(!actor)return fail(401,'Sign-in required');
   if(!actor.viewer)return fail(403,'Management access required');
   const db=services.env.DB;
   if(path===BASE)return success(await readAdmin(db,actor));
+  if(path===BASE+'/home-review'){
+   if(!actor.executive)return fail(403,'Executive authorization required');
+   const now=clock(),at=new Date(now).toISOString();
+   // Verify the existing session and current server-side authority before reading.
+   const current=await one(db,`SELECT 1 AS allowed FROM auth_sessions_v2 ss JOIN users u ON u.id=ss.user_id
+    WHERE ss.id=? AND ss.user_id=? AND ss.revoked_at IS NULL AND julianday(ss.expires_at)>julianday(?)
+    AND lower(u.status)='active' AND u.email_verified=1 AND ${executiveSql('ss.user_id','?')}`,actor.session_id,actor.id,at,at);
+   if(!current)return fail(403,'Executive authorization changed');
+   return success({home_review:await readHomeReview(db,now)});
+  }
   if(path===BASE+'/employee')return await employeeDetail(db,actor,url.searchParams.get('user_id'),clock());
   if(!actor.executive)return fail(403,'Executive approval authority required');
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return fail(400,'JSON required');
