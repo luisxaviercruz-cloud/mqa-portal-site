@@ -1,0 +1,13 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { registryReady, canLaunchHome } = require('../sharepoint-workplace-access.js');
+const tid = '11111111-1111-4111-8111-111111111111';
+const oid = '22222222-2222-4222-8222-222222222222';
+const account = {tenantId:tid,idTokenClaims:{tid,oid}};
+const resource = {resource_id:'sharepoint_home',url:'https://mcultural.sharepoint.com/',access_policy:'approved_paid_employee',permission:'read',enabled:true,eligible:true,provisioning_status:'provisioned',actual_access_verified:true,provisioning_verified:true};
+const response = {ok:true,contract_version:1,identity:{linked:true,verified:true,tenant_id:tid,object_id:oid},resources:[resource]};
+test('verified, eligible, actually provisioned Home Site',()=>assert.equal(canLaunchHome(response,account,tid),true));
+test('missing registry / identity / contract / resource',()=>{for(const x of [null,{}, {...response,contract_version:0},{...response,identity:null},{...response,resources:[]}])assert.equal(canLaunchHome(x,account,tid),false)});
+test('unlinked identity or different Microsoft account or tenant',()=>{for(const x of [{...response,identity:{...response.identity,linked:false}}, {...response,identity:{...response.identity,verified:false}}, {...response,identity:{...response.identity,object_id:tid}}, {...response,identity:{...response.identity,tenant_id:oid}}])assert.equal(canLaunchHome(x,account,tid),false);assert.equal(canLaunchHome(response,{tenantId:tid,idTokenClaims:{tid,oid:tid}},tid),false);assert.equal(canLaunchHome(response,{},tid),false)});
+test('pending, suspended, disabled, unverified, or ineligible access stays hidden',()=>{for(const p of [{enabled:false},{eligible:false},{provisioning_status:'pending'},{provisioning_status:'revoked'},{actual_access_verified:false},{actual_access_verified:undefined},{permission:'write'},{url:'https://example.org/'},{resource_id:'sharepoint_hr'}])assert.equal(canLaunchHome({...response,resources:[{...resource,...p}]},account,tid),false)});
+test('admin connection requires matching enabled registry plus verified provisioning',()=>{assert.equal(registryReady(response,resource),true);for(const r of [null,{...resource,enabled:false},{...resource,provisioning_verified:false},{...resource,permission:'write'}])assert.equal(registryReady(response,r),false);assert.equal(registryReady({},resource),false)});
