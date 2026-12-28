@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const EXPECTED_SHA='8a7f4d1b0b279139af8f3722662a50c5f34ecfeb656e1387275cd60fdd85ffd3';
-const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs','workplace-membership-plan.mjs','workplace-sharepoint-connector.mjs','workplace-home-provisioning.mjs'];
+const modules=['workplace-access-policy.mjs','workplace-navigation-policy.mjs','workplace-session-identity.mjs','workplace-live-schema.mjs','workplace-approval-admin.mjs','workplace-membership-plan.mjs','workplace-sharepoint-connector.mjs','workplace-home-provisioning.mjs','workplace-home-review.mjs'];
 const matchOnce=(src,anchor,sub)=>{
  if(src.split(anchor).length!==2)throw Error('Verified source anchor changed; stop and inspect current version');
  return src.replace(anchor,sub);
@@ -27,7 +27,7 @@ export function constructCandidate(original){
     return reply({ok:true,session_token:session.token,expires_at:session.expires_at,user:`);
  const routerAnchor="    if (url.pathname.startsWith('/access-api/')) {";
  src=matchOnce(src,routerAnchor,`    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
-       ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
+       ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/home-review','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
       const res=await handleWorkplaceApprovalAdmin(request,{env,getSessionUser,getUserRoles});
       const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
       headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
