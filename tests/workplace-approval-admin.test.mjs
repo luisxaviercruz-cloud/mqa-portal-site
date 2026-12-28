@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {handleWorkplaceApprovalAdmin} from '../cloudflare/workplace-approval-admin.mjs';
+import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck} from '../cloudflare/workplace-approval-admin.mjs';
 const tid='11111111-1111-4111-8111-111111111111',oid='22222222-2222-4222-8222-222222222222';
 const now=Date.parse('2026-12-25T12:00:00Z');
 const session={session_id:'session',user_id:'staff'};
@@ -189,3 +189,51 @@ test('Home review distinguishes pending removal, recorded revocation and new pai
  await approve(f,'paid_confirm');
  r=await call(f,'requester','/home-review');assert.equal(r.home_review.records[0].state,'paid_approval_recorded');assert.equal(r.home_review.total,1);
 }finally{f.close()}});
+
+const diagnosticPath='/access-api/workplace-admin/connection-check';
+const connectionProof={read_only_verified:true,owner_only_membership:true,self_join_disabled:true,home_page_path:'/SitePages/Home.aspx',read_high:'176',read_low:'138612833',tenant_id:tid,app_id:oid,private_key:'not-a-real-key',token:'not-a-real-token'};
+async function diagnostic(f,user,{method='GET',query='',probe=async()=>connectionProof}={}){
+ const req=new Request('https://test.invalid'+diagnosticPath+query,{method});
+ const res=await handleWorkplaceConnectionCheck(req,{env:f.env,getSessionUser:async()=>user?{user_id:user,session_id:'session-'+user}:null,
+ getUserRoles:async(_,u)=>({requester:['CEO'],reviewer:['COO'],other:['Administrator'],staff:['employee']}[u]||[]),probe},()=>now);
+ return {status:res.status,cache:res.headers.get('Cache-Control'),data:await res.json()};
+}
+const enableDiagnostic=f=>{f.env.MQA_WORKPLACE_CONNECTION_CHECK_ENABLED='true'};
+test('worker connection diagnostic default-off, exact GET only, no employee flags accepted',async()=>{const f=fixture();try{
+ let calls=0;const probe=async()=>{calls++;return connectionProof};
+ assert.equal((await diagnostic(f,'requester',{probe})).status,404);enableDiagnostic(f);
+ assert.equal((await diagnostic(f,'requester',{probe,method:'POST'})).status,405);
+ assert.equal((await diagnostic(f,'requester',{probe,query:'?site=other'})).status,400);
+ for(const flag of ['MQA_WORKPLACE_STAGE_ENABLED','MQA_WORKPLACE_NATIVE_READ_ENABLED','MQA_WORKPLACE_HOME_PILOT_WRITE_ENABLED']){
+  f.env[flag]='true';assert.equal((await diagnostic(f,'requester',{probe})).status,409);delete f.env[flag];
+ }
+ assert.equal(calls,0);
+}finally{f.close()}});
+test('worker diagnostic requires live executive authority before contacting Microsoft',async()=>{const f=fixture();try{
+ enableDiagnostic(f);let calls=0;const probe=async()=>{calls++;return connectionProof};
+ assert.equal((await diagnostic(f,null,{probe})).status,401);
+ assert.equal((await diagnostic(f,'staff',{probe})).status,403);
+ assert.equal((await diagnostic(f,'other',{probe})).status,403);
+ f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-requester'");
+ assert.equal((await diagnostic(f,'requester',{probe})).status,403);assert.equal(calls,0);
+}finally{f.close()}});
+test('worker diagnostic verifies from Worker without staged tables; whitelist response, no database writes',async()=>{const f=fixture();try{
+ enableDiagnostic(f);
+ f.sqlite.exec("DROP TABLE mqa_workplace_approval_requests; DROP TABLE mqa_workplace_scope_approvals; DROP TABLE mqa_workplace_paid_approvals");
+ const before=f.sqlite.prepare('SELECT total_changes() n').get().n;
+ let calls=0;const r=await diagnostic(f,'requester',{probe:async env=>{assert.equal(env,f.env);calls++;return connectionProof}});
+ assert.equal(r.status,200);assert.equal(calls,1);assert.equal(r.cache,'private, no-store');
+ assert.deepEqual(r.data.connection_check,{source:'worker_native_metadata',verified:true,employee_access_enabled:false,home_page_path:'/SitePages/Home.aspx',read_high:'176',read_low:'138612833',observed_at:new Date(now).toISOString()});
+ assert.ok(!JSON.stringify(r).includes('not-a-real'));assert.ok(!JSON.stringify(r).includes(tid));
+ assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
+}finally{f.close()}});
+test('worker diagnostic suppresses raw errors and unverified metadata',async()=>{const f=fixture();try{
+ enableDiagnostic(f);
+ for(const probe of [async()=>{throw Error('SECRET RAW PROVIDER RESPONSE')},async()=>({...connectionProof,read_only_verified:false}),async()=>({...connectionProof,home_page_path:'https://other.invalid/'}),async()=>({...connectionProof,read_high:'secret'})]){
+  const r=await diagnostic(f,'requester',{probe});assert.equal(r.status,503);
+  assert.ok(!r.data.connection_check&&!JSON.stringify(r).includes('SECRET RAW'));
+ }
+}finally{f.close()}});
+test('worker diagnostic does not release result when executive session or flags change during request',async()=>{for(const change of [f=>f.sqlite.exec("UPDATE auth_sessions_v2 SET revoked_at='2026-12-25' WHERE id='session-requester'"),f=>{f.env.MQA_WORKPLACE_STAGE_ENABLED='true'}]){
+ const f=fixture();try{enableDiagnostic(f);const r=await diagnostic(f,'requester',{probe:async()=>{change(f);return connectionProof}});assert.ok([403,409].includes(r.status));assert.equal(r.data.connection_check,undefined);}finally{f.close()}
+}});
