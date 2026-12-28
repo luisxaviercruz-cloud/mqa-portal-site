@@ -155,3 +155,23 @@ test('only exact independently evidenced managed revocation removes the dedicate
  assert.equal(ledger(f).status,'revoked');assert.equal(await entitlement(f),null);
 }finally{f.close()}});
 
+
+test('isolated test identity does not become a paid employee or receive a native grant just because it is the designated pilot',async()=>{const f=fixture();try{
+ await setup(f);const c=makeConnector();
+ const pilotObject='33333333-3333-4333-8333-333333333333';
+ f.sqlite.exec("INSERT INTO users VALUES('pilot','active',1,'Workplace','Test Only'); INSERT INTO auth_sessions_v2 VALUES('pilot-session','pilot','2026-12-25T13:00:00Z',NULL);");
+ f.sqlite.prepare("INSERT INTO mqa_microsoft_identities VALUES('pilot',?,?,'reviewer',?)").run(tid,pilotObject,date);
+ f.sqlite.prepare("INSERT INTO mqa_microsoft_link_audit VALUES('pilot-link','pilot',?,?,'reviewer','approved',?)").run(tid,pilotObject,date);
+ const pilotSession={user_id:'pilot',session_id:'pilot-session'};
+ assert.equal(await bindLiveMicrosoftSession({env:f.env,session:pilotSession,identity:{tenant_id:tid,object_id:pilotObject,expires_at:end},now}),true);
+ f.env.MQA_WORKPLACE_HOME_PILOT_USER_ID='pilot';
+ f.env.MQA_WORKPLACE_HOME_PILOT_PRINCIPAL_ID='45';
+ const before=f.sqlite.prepare('SELECT total_changes() n').get().n;
+ const result=await grant(f,c,{...pilotSession,verified:true,active:true});
+ assert.equal(result.status,'hold');
+ assert.equal(c.ops.length,0);
+ assert.equal(count(f,'mqa_workplace_home_provisioning'),0);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_hr_personnel WHERE user_id='pilot'").get().n,0);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM mqa_workplace_paid_approvals WHERE user_id='pilot'").get().n,0);
+ assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,before);
+}finally{f.close()}});
