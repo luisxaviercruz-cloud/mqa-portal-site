@@ -26,7 +26,14 @@ export function constructCandidate(original){
     }
     return reply({ok:true,session_token:session.token,expires_at:session.expires_at,user:`);
  const routerAnchor="    if (url.pathname.startsWith('/access-api/')) {";
- src=matchOnce(src,routerAnchor,`    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
+ src=matchOnce(src,routerAnchor,`    // Separate, temporary read-only diagnostic; no employee flags or staged database tables needed.
+    if(env.MQA_WORKPLACE_CONNECTION_CHECK_ENABLED==='true' && url.pathname==='/access-api/workplace-admin/connection-check'){
+      const res=await handleWorkplaceConnectionCheck(request,{env,getSessionUser,getUserRoles});
+      const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
+      headers.set('Vary','Origin, Authorization, Cookie');headers.set('Content-Type','application/json; charset=utf-8');
+      return new Response(res.body,{status:res.status,headers});
+    }
+    if(env.MQA_WORKPLACE_STAGE_ENABLED==='true' &&
        ['/access-api/workplace-admin','/access-api/workplace-admin/employee','/access-api/workplace-admin/home-review','/access-api/workplace-admin/requests','/access-api/workplace-admin/decision'].includes(url.pathname)){
       const res=await handleWorkplaceApprovalAdmin(request,{env,getSessionUser,getUserRoles});
       const headers=new Headers(corsHeaders(request));headers.set('Cache-Control','private, no-store');
@@ -53,7 +60,7 @@ export function constructCandidate(original){
 `+routerAnchor);
  const imports="import {createLiveWorkplaceServices,bindLiveMicrosoftSession} from './workplace-live-schema.mjs';\n"+
  "import {createConfiguredHomeProof} from './workplace-home-provisioning.mjs';\n"+
- "import {handleWorkplaceApprovalAdmin} from './workplace-approval-admin.mjs';\n"+
+ "import {handleWorkplaceApprovalAdmin,handleWorkplaceConnectionCheck} from './workplace-approval-admin.mjs';\n"+
  "import {handleWorkplaceAccess} from './workplace-access-policy.mjs';\n"+
  "import {handleWorkplaceNavigation} from './workplace-navigation-policy.mjs';\n";
  return imports+src;
