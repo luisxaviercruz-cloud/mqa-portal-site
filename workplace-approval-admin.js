@@ -15,6 +15,16 @@
   const status=panel.querySelector('[role=status]'),form=panel.querySelector('form'),review=panel.querySelector('#workplace-request-list'),refresh=panel.querySelector('#workplace-approval-refresh');
   const employee=field(form,'subject_user_id'),kind=field(form,'kind'),assignment=field(form,'assignment_id'),resource=field(form,'resource_id'),prior=field(form,'target_approval_id'),confirm=field(form,'confirmed');
   const homeReview=panel.querySelector('#workplace-home-review'),homeStatus=panel.querySelector('#workplace-home-review-status'),homeList=panel.querySelector('#workplace-home-review-list');
+  const check=panel.querySelector('#workplace-connection-check'),checkStatus=panel.querySelector('#workplace-connection-result');
+  if(check&&checkStatus)check.addEventListener('click',async()=>{
+   check.disabled=true;checkStatus.textContent='Checking the existing Home Site from Cloudflare…';
+   try{
+    const r=(await call(PATH+'/connection-check'))?.connection_check;
+    if(r?.source!=='worker_native_metadata'||r.verified!==true||r.employee_access_enabled!==false)throw Error('Not verified');
+    checkStatus.textContent='Connection and Home Site Read group verified. No employee permissions changed. Welcome page: '+r.home_page_path+'; Read mask: '+r.read_high+' / '+r.read_low+'.';
+   }catch{checkStatus.textContent='Connection check unavailable or unverified. No access changes were made by this check; verify the automation flags separately.';}
+   finally{check.disabled=false;}
+  });
   const homeStates={
    manual_review:['Manual review required','Uncertain native outcome. Reconcile before any retry.','#a72836'],
    pending_remove:['Removal pending','Recorded operation is unresolved. Do not retry automatically.','#a72836'],
