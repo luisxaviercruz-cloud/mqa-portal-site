@@ -129,13 +129,38 @@
 <label>Business reason<textarea id="pa-reason" minlength="12" maxlength="500" rows="3" required placeholder="Brief work-related reason; do not enter confidential HR details."></textarea></label>
 <label class="pa-check"><input id="pa-confirm" type="checkbox" required><span>I confirm this request is based on verified records and requires an independent executive decision.</span></label>
 <div class="pa-buttons"><button id="pa-submit" type="submit" disabled>Submit for executive review</button></div>
-</form><p class="pa-note">This workflow records approval only. Microsoft identity verification, native Home Site access, and separate department/HR/Executive workspace permissions remain independent. Automatic access is disabled.</p></section></div><div id="reviews" class="view" hidden><section><h2>Requests & audit</h2><div id="request-summary" class="grid" aria-live="polite"></div><label for="request-filter">Filter requests<select id="request-filter"><option value="all">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select></label><div id="requests">Awaiting secure backend connection.</div></section><section id="pa-review-panel" class="pa-panel" hidden aria-labelledby="pa-review-title">
+</form><p class="pa-note">This workflow records approval only. Microsoft identity verification, native Home Site access, and separate department/HR/Executive workspace permissions remain independent. Automatic access is disabled.</p></section><section id="sa-panel" class="pa-panel" hidden aria-labelledby="sa-title">
+<div class="pa-header"><div><h3 id="sa-title">Digital Workplace · Department workspace approvals</h3><p>Request individual workspace access against a verified paid employee, Microsoft identity and approved department assignment.</p></div><span class="pa-badge">Portal records only</span></div>
+<div class="pa-buttons"><button id="sa-refresh" type="button">Load department approval register</button></div>
+<p id="sa-status" class="pa-status" role="status">Load the register to check the authorized service.</p>
+<div id="sa-catalog" hidden><div class="pa-form-grid" style="font-size:14px">
+<div><strong>Community Programs</strong><p>Wellness &amp; Fitness</p></div>
+<div><strong>Events &amp; Development</strong><p>Sponsorship · Latin Pride Project</p></div>
+<div><strong>Volunteer Services &amp; Engagement</strong><p>Volunteers Journey Hub · Volunteer Support</p></div>
+<div><strong>Housing &amp; Support Services</strong><p>No verified department workspace mapped</p></div></div>
+<p class="pa-note">HR, Executive Hub and the independent Collective Action Group are excluded. Each eligible workspace still requires a separate decision.</p></div>
+<form id="sa-form" hidden>
+<div class="pa-form-grid"><label>Employee<select id="sa-employee" required><option value="">Choose employee</option></select></label>
+<label>Action<select id="sa-kind" required><option value="scope_confirm">Approve workspace</option><option value="scope_revoke">Revoke workspace approval</option></select></label>
+<label id="sa-assignment-label">Approved role and department<select id="sa-assignment" required><option value="">Choose approved role</option></select></label>
+<label id="sa-resource-label">Eligible workspace<select id="sa-resource" required><option value="">Choose eligible workspace</option></select></label>
+<label id="sa-prior-label" hidden>Existing managed approval<select id="sa-prior" disabled><option value="">Choose recorded approval</option></select></label></div>
+<p id="sa-guidance" class="pa-note">Select an employee to check their approved records.</p>
+<label>Business reason<textarea id="sa-reason" minlength="12" maxlength="500" rows="3" required placeholder="Brief work-related reason; do not enter confidential HR details."></textarea></label>
+<label class="pa-check"><input id="sa-confirm" type="checkbox" required><span>I confirm this request matches the current role and approved business need. A different executive must decide.</span></label>
+<div class="pa-buttons"><button id="sa-submit" type="submit" disabled>Submit workspace request</button></div>
+</form><p class="pa-note">Recorded approval does not change SharePoint permissions or employee navigation. Native permission management remains disabled until separately verified and authorized.</p></section></div><div id="reviews" class="view" hidden><section><h2>Requests & audit</h2><div id="request-summary" class="grid" aria-live="polite"></div><label for="request-filter">Filter requests<select id="request-filter"><option value="all">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select></label><div id="requests">Awaiting secure backend connection.</div></section><section id="pa-review-panel" class="pa-panel" hidden aria-labelledby="pa-review-title">
 <div class="pa-header"><div><h3 id="pa-review-title">Paid employee approval queue</h3><p>Review pending Digital Workplace paid-employment requests. Only a different authorized executive may decide.</p></div><span class="pa-badge">No permission grants</span></div>
 <div class="pa-buttons"><button id="pa-review-refresh" type="button">Refresh approval queue</button></div>
 <p id="pa-review-status" class="pa-status" role="status">Load the queue to verify current approval records.</p>
 <div id="pa-request-list"></div>
 <p class="pa-note">A recorded approval or revocation is not proof of current SharePoint access or removal. The Employee Access Lifecycle review tracks the recorded state separately.</p>
-</section></div><div id="invitations" class="view" hidden><section><h2>Invitation Tracking</h2><p class="muted">View onboarding requests and executive decisions from the secure service. An approved request does not prove that an invitation email was sent, a link was accepted, or a portal account was activated.</p><div class="grid"><label>Invitation request status<select id="invitation-filter"><option value="all">All requests</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select></label><label>Search name or email<input id="invitation-search" type="search" placeholder="Search requests"></label></div><div class="request-actions"><button type="button" id="refresh-invitations">Refresh Requests</button></div><p id="invitation-count" class="muted" role="status">Waiting for request data.</p><div id="invitation-summary">Loading onboarding requests…</div></section></div><div id="audit" class="view" hidden><section><h2>Permissions &amp; Audit</h2><p>Permissions are enforced by the Cloudflare Worker, not by this page. The information below is read-only and does not grant or change access.</p><p class="notice">CEO/COO executive approvals are required where applicable. Executives cannot approve their own requests. Directors are restricted to their assigned departments; board positions do not automatically grant administrative access.</p><div id="workplace-lifecycle-panel" hidden aria-labelledby="wl-title">
+</section><section id="sa-review-panel" class="pa-panel" hidden aria-labelledby="sa-review-title">
+<div class="pa-header"><div><h3 id="sa-review-title">Department workspace approval queue</h3><p>Review individual workspace requests and revocations. The requester and employee cannot decide their own requests.</p></div><span class="pa-badge">No permission grants</span></div>
+<div class="pa-buttons"><button id="sa-review-refresh" type="button">Refresh department queue</button></div>
+<p id="sa-review-status" class="pa-status" role="status">Load the queue to verify current approval records.</p>
+<div id="sa-request-list"></div>
+<p class="pa-note">An approval or revocation recorded here does not prove a native SharePoint grant or removal.</p></section></div><div id="invitations" class="view" hidden><section><h2>Invitation Tracking</h2><p class="muted">View onboarding requests and executive decisions from the secure service. An approved request does not prove that an invitation email was sent, a link was accepted, or a portal account was activated.</p><div class="grid"><label>Invitation request status<select id="invitation-filter"><option value="all">All requests</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select></label><label>Search name or email<input id="invitation-search" type="search" placeholder="Search requests"></label></div><div class="request-actions"><button type="button" id="refresh-invitations">Refresh Requests</button></div><p id="invitation-count" class="muted" role="status">Waiting for request data.</p><div id="invitation-summary">Loading onboarding requests…</div></section></div><div id="audit" class="view" hidden><section><h2>Permissions &amp; Audit</h2><p>Permissions are enforced by the Cloudflare Worker, not by this page. The information below is read-only and does not grant or change access.</p><p class="notice">CEO/COO executive approvals are required where applicable. Executives cannot approve their own requests. Directors are restricted to their assigned departments; board positions do not automatically grant administrative access.</p><div id="workplace-lifecycle-panel" hidden aria-labelledby="wl-title">
 <div class="wl-head"><div><h3 id="wl-title">Employee Access Lifecycle</h3><p>Review onboarding, changes in eligibility and offboarding for the Digital Workplace Home Site.</p></div><span class="wl-pill">Read-only preview</span></div>
 <div class="wl-actions"><button type="button" id="wl-refresh">Run access review</button><span class="muted" style="font-size:13px">No permission changes</span></div>
 <p id="wl-status" role="status" aria-live="polite">Run the review to load current portal records. No data has been checked yet.</p>
@@ -493,7 +518,124 @@ paForm.addEventListener('submit',async e=>{
  catch{paBusy=false;paClear();paSetStatus('Request not verified. Refresh records before attempting anything again.')}
 });
 
-async function start(){if(!token){status.textContent='Please sign in first.';return}try{const data=await call('/auth/me');signedInUser=data.user||null;const roles=(data.user?.roles||[]).map(x=>String(x).toLowerCase().replace(/[\s-]+/g,'_'));status.textContent='Signed in. Checking management permissions…';try{const d=await call('/access-api/status');if(!d.can_view){status.textContent='Your account does not have management access.';return}status.textContent='Signed in. Secure management access verified.';workspace.hidden=false;epEnable(d);wlEnable(d);paEnable(d);if(d.can_review===true||roles.includes('ceo')||roles.includes('coo')){document.getElementById('mqa-workplace-connection').hidden=false;}const own=document.getElementById('user-directory');if(signedInUser){own.replaceChildren();const card=document.createElement('div');card.className='request-card';const heading=document.createElement('strong');heading.textContent=[signedInUser.first_name,signedInUser.last_name].filter(Boolean).join(' ')||'Your account';const detail=document.createElement('p');detail.textContent='Verified session roles: '+((signedInUser.roles||[]).join(', ')||'Not provided');card.append(heading,detail);own.append(card)}document.getElementById('audit-status').textContent='Management access verified. Audit actions remain enforced by the backend.';if(d.management_ready===true&&d.can_request===true){submit.disabled=false;document.getElementById('availability').textContent='Secure onboarding requests are available. Requests do not create accounts or assign permissions.';loadRequests();loadPositionDirectory();loadDepartmentAssignments();loadAuditRecords();loadExistingChangeWorkspace()}else document.getElementById('availability').textContent=d.missing_tables?.length?'D1 migration incomplete: '+d.missing_tables.join(', '):'Account onboarding is not enabled for this account.'}catch(e){status.textContent='Management verification failed: '+e.message;document.getElementById('availability').textContent='Account onboarding is disabled until this connection is repaired.'}}catch(e){status.textContent='Unable to verify your account: '+e.message}}document.getElementById('request-filter').addEventListener('change',()=>{if(cachedRequests!==null)loadRequests()});const onboardingPosition=document.querySelector('#invite [name="position_code"]');function toggleAtLargeFields(){document.getElementById('at-large-specialty').hidden=onboardingPosition.value!=='board_member_at_large'}onboardingPosition.addEventListener('change',toggleAtLargeFields);toggleAtLargeFields();
+// Existing authenticated Admin; scoped approval records only. Server remains authoritative.
+const saBase='/access-api/workplace-admin/scope';
+const saEl=id=>document.getElementById(id);
+const saForm=saEl('sa-form'),saEmployee=saEl('sa-employee'),saKind=saEl('sa-kind'),saAssignment=saEl('sa-assignment'),saResource=saEl('sa-resource'),saPrior=saEl('sa-prior'),saReason=saEl('sa-reason'),saConfirm=saEl('sa-confirm'),saSend=saEl('sa-submit');
+const saCatalog=Object.freeze({
+ 'wellness':{department:'community_programs',label:'Wellness & Fitness'},
+ 'sponsorship':{department:'events_development',label:'Sponsorship'},
+ 'latin-pride':{department:'events_development',label:'Latin Pride Project'},
+ 'volunteers':{department:'volunteer_services_engagement',label:'Volunteers Journey Hub'},
+ 'volunteer-support':{department:'volunteer_services_engagement',label:'Volunteer Support'}
+});
+const saDepartments={community_programs:'Community Programs',events_development:'Events & Development',housing_support_services:'Housing & Support Services',volunteer_services_engagement:'Volunteer Services & Engagement'};
+const saActions={scope_confirm:'Approve workspace',scope_revoke:'Revoke workspace approval'};
+const saLabel=id=>saCatalog[id]?.label||'Unverified workspace';
+const saRole=a=>a.position_code.replaceAll('_',' ')+' · '+(saDepartments[a.department_id]||'Unmapped department');
+let saAllowed=false,saBusy=false,saData=null,saSelected=null,saEpoch=0;
+const saNode=paNode,saOptions=paOptions,saName=paName,saId=paId;
+const saVerified=r=>r?.ok===true&&r.mode==='department_scope_records_only'&&r.native_provisioning==='not_connected'&&r.automatic_writes_enabled===false;
+const saStatus=s=>{saEl('sa-status').textContent=s;saEl('sa-review-status').textContent=s};
+const saValidCatalog=c=>Array.isArray(c)&&c.length===Object.keys(saCatalog).length&&new Set(c.map(x=>x.resource_id)).size===c.length&&c.every(x=>Object.hasOwn(saCatalog,x.resource_id)&&saCatalog[x.resource_id].department===x.department&&saCatalog[x.resource_id].label===x.label);
+function saClear(){
+ saData=null;saSelected=null;saEpoch++;saForm.hidden=true;saSend.disabled=true;
+ for(const [e,label] of [[saEmployee,'Choose employee'],[saAssignment,'Choose approved role'],[saResource,'Choose eligible workspace'],[saPrior,'Choose recorded approval']])saOptions(e,[],label);
+ saConfirm.checked=false;saReason.value='';saEl('sa-request-list').replaceChildren();saEl('sa-catalog').hidden=true;
+}
+function saEnable(s){
+ saAllowed=s?.can_view===true&&s?.can_review===true;
+ saEl('sa-panel').hidden=!saAllowed;saEl('sa-review-panel').hidden=!saAllowed;
+ if(!saAllowed)saClear();
+}
+const saAuthority=async()=>{const r=await call('/access-api/status');if(!r||r.can_view!==true||r.can_review!==true){saEnable(r);throw Error('Executive authorization unavailable')}};
+function saResources(){
+ const r=saSelected?.assignments.find(a=>a.assignment_id===saAssignment.value);
+ saOptions(saResource,(r?.resources||[]).map(k=>[k,saLabel(k)]),'Choose eligible workspace');
+}
+function saControls(){
+ const p=saSelected?.id===saEmployee.value?saSelected:null;
+ const grant=saKind.value==='scope_confirm',revoke=saKind.value==='scope_revoke';
+ saEl('sa-assignment-label').hidden=!grant;saAssignment.disabled=!grant;saAssignment.required=grant;
+ saEl('sa-resource-label').hidden=!grant;saResource.disabled=!grant;saResource.required=grant;
+ saEl('sa-prior-label').hidden=!revoke;saPrior.disabled=!revoke;saPrior.required=revoke;
+ const a=p?.assignments.find(x=>x.assignment_id===saAssignment.value);
+ const validGrant=grant&&p?.paid_verified&&p?.identity_verified&&a&&a.resources.includes(saResource.value)&&saCatalog[saResource.value]?.department===a.department_id;
+ const validRevoke=revoke&&p?.scopes.some(s=>s.id===saPrior.value&&Object.hasOwn(saCatalog,s.resource_id));
+ saSend.disabled=!saAllowed||saBusy||!p||p.pending||p.truncated||!(validGrant||validRevoke)||!saConfirm.checked||saReason.value.trim().length<12||saReason.value.trim().length>500;
+ saEl('sa-guidance').textContent=!p?'Select an employee to verify current approval and role records.':p.truncated?'This employee’s records are too numerous to verify safely. Review the records with an administrator.':p.pending?'Resolve the existing workspace approval request first.':revoke?'Records withdrawal of the selected managed approval only. Actual SharePoint removal is not connected.':!p.paid_verified?'A current independently approved paid-employment record is required.':!p.identity_verified?'An independently approved MQA+ Microsoft identity link is required.':!p.assignments.length?'No additional workspace is eligible for the employee’s approved department roles.':'Select a current approved role, then one eligible workspace. A different executive must decide.';
+}
+function saQueue(){
+ const host=saEl('sa-request-list');host.replaceChildren();
+ if(!saData.requests.length){host.append(saNode('p','No department workspace approval requests recorded.','muted'));return}
+ for(const q of saData.requests){
+  const card=saNode('article','','pa-request'),h=saNode('div','','pa-request-head');
+  h.append(saNode('strong',saName(q)),saNode('span',q.status.toUpperCase(),'pa-badge pa-'+q.status));card.append(h);
+  card.append(saNode('p',saActions[q.kind]+' · '+saLabel(q.resource_id),'pa-action'));
+  if(q.position_code&&q.department_id)card.append(saNode('p',saRole(q),'muted'));
+  card.append(saNode('p',q.reason),saNode('small','Requested: '+q.requested_at,'muted'));
+  if(q.status==='pending'){
+   if(q.requested_by===saData.current_user_id||q.subject_user_id===saData.current_user_id)card.append(saNode('p','A different independent executive must review.','muted'));
+   else{
+    const buttons=saNode('div','','pa-buttons');
+    for(const decision of ['approved','rejected']){
+     const b=saNode('button',decision==='approved'?'Approve record':'Reject request',decision==='rejected'?'pa-secondary':'');b.type='button';
+     b.addEventListener('click',async()=>{
+      if(!saAllowed||saBusy||!saData?.requests.some(x=>x.id===q.id&&x.status==='pending'&&x.requested_by!==saData.current_user_id&&x.subject_user_id!==saData.current_user_id))return;
+      if(!window.confirm((decision==='approved'?'Approve':'Reject')+' '+saActions[q.kind].toLowerCase()+' for '+saName(q)+' · '+saLabel(q.resource_id)+'? This records a decision only; no SharePoint permissions will change.'))return;
+      saBusy=true;b.disabled=true;saControls();saStatus('Checking executive authorization and recording the decision…');
+      try{await saAuthority();const r=await call(saBase+'/decision','POST',{request_id:q.id,decision,confirmed:true});if(!saVerified(r)||r.request_id!==q.id||r.status!==decision)throw Error('Decision response unverified');saBusy=false;await saRefresh('Decision recorded. ')}
+      catch{saBusy=false;saClear();saStatus('Decision could not be verified. Refresh the queue before trying again.')}
+     });buttons.append(b);
+    }card.append(buttons);
+   }
+  }host.append(card);
+ }
+}
+async function saRefresh(prefix=''){
+ if(!saAllowed||saBusy)return;
+ saBusy=true;saClear();saEl('sa-refresh').disabled=true;saEl('sa-review-refresh').disabled=true;saStatus('Checking the authorized department approval service…');
+ try{
+  await saAuthority();const r=await call(saBase);
+  if(!saVerified(r)||!saId(r.current_user_id)||!saValidCatalog(r.catalog)||!Array.isArray(r.people)||r.people.length>300||!Array.isArray(r.requests)||r.requests.length>150||
+    r.people.some(p=>!saId(p.id)||p.id===r.current_user_id)||new Set(r.people.map(x=>x.id)).size!==r.people.length||new Set(r.requests.map(x=>x.id)).size!==r.requests.length||
+    r.requests.some(q=>!saId(q.id)||!saId(q.requested_by)||!saId(q.subject_user_id)||!Object.hasOwn(saActions,q.kind)||!Object.hasOwn(saCatalog,q.resource_id)||!['pending','approved','rejected'].includes(q.status)||typeof q.reason!=='string'||typeof q.requested_at!=='string'))throw Error('Unverified approval service');
+  saData=r;saEl('sa-catalog').hidden=false;saOptions(saEmployee,r.people.map(p=>[p.id,saName(p)]),'Choose employee');saKind.value='scope_confirm';
+  saQueue();saForm.hidden=false;saStatus(prefix+(r.people.length?'Department approval register is ready. Select an employee to verify their available workspaces.':'No paid employees or existing managed department workspace approvals to review.')+(r.people_truncated||r.requests_truncated?' Showing a limited list. Contact an authorized administrator if a record is missing.':''));
+ }catch{saClear();saStatus('Department approval service is disabled or could not be verified. No requests or decisions are available.')}
+ finally{saBusy=false;saEl('sa-refresh').disabled=false;saEl('sa-review-refresh').disabled=false;saControls()}
+}
+saEmployee.addEventListener('change',async()=>{
+ saSelected=null;saConfirm.checked=false;saReason.value='';saOptions(saAssignment,[],'Choose approved role');saOptions(saResource,[],'Choose eligible workspace');saOptions(saPrior,[],'Choose recorded approval');saControls();
+ const user=saEmployee.value,epoch=++saEpoch;if(!saAllowed||saBusy||!saData?.people.some(p=>p.id===user))return;
+ saStatus('Checking paid employment, Microsoft identity and approved department roles…');
+ try{
+  await saAuthority();const r=await call(saBase+'/employee?user_id='+encodeURIComponent(user));if(epoch!==saEpoch||saEmployee.value!==user)return;
+  const p=r?.employee;
+  if(!saVerified(r)||p?.id!==user||typeof p.paid_verified!=='boolean'||typeof p.identity_verified!=='boolean'||typeof p.pending!=='boolean'||typeof p.truncated!=='boolean'||
+   !Array.isArray(p.assignments)||p.assignments.length>100||!Array.isArray(p.scopes)||p.scopes.length>100||
+   new Set(p.assignments.map(a=>a.assignment_id)).size!==p.assignments.length||new Set(p.scopes.map(s=>s.id)).size!==p.scopes.length||
+   p.assignments.some(a=>!saId(a.assignment_id)||!['staff','coordinator','department_director'].includes(a.position_code)||!Array.isArray(a.resources)||!a.resources.length||new Set(a.resources).size!==a.resources.length||a.resources.some(k=>!Object.hasOwn(saCatalog,k)||saCatalog[k].department!==a.department_id))||
+   p.scopes.some(s=>!saId(s.id)||!saId(s.assignment_id)||!Object.hasOwn(saCatalog,s.resource_id))||(!p.paid_verified||!p.identity_verified)&&p.assignments.length)throw Error('Unverified employee details');
+  saSelected=p;saOptions(saAssignment,p.assignments.map(a=>[a.assignment_id,saRole(a)]),'Choose approved role');
+  saOptions(saPrior,p.scopes.map(s=>[s.id,saLabel(s.resource_id)+' · '+s.assignment_id]),'Choose recorded approval');
+  saKind.value=p.assignments.length?'scope_confirm':p.scopes.length?'scope_revoke':'scope_confirm';saResources();saStatus('Employee record checked for department approval only.');
+ }catch{if(epoch===saEpoch){saSelected=null;saStatus('Current employee role or workspace eligibility could not be verified. No request is available.')}}finally{if(epoch===saEpoch)saControls()}
+});
+for(const el of [saKind,saAssignment,saResource,saPrior])el.addEventListener('change',()=>{saConfirm.checked=false;saReason.value='';if(el===saAssignment)saResources();saControls()});
+saConfirm.addEventListener('change',saControls);saReason.addEventListener('input',()=>{saConfirm.checked=false;saControls()});
+saEl('sa-refresh').addEventListener('click',()=>saRefresh());saEl('sa-review-refresh').addEventListener('click',()=>saRefresh());
+saForm.addEventListener('submit',async e=>{
+ e.preventDefault();saControls();if(saSend.disabled||saBusy||!saSelected||saSelected.id!==saEmployee.value)return;
+ const body={subject_user_id:saSelected.id,kind:saKind.value,reason:saReason.value.trim(),confirmed:true};
+ let resource;if(body.kind==='scope_confirm'){body.assignment_id=saAssignment.value;body.resource_id=saResource.value;resource=body.resource_id}else if(body.kind==='scope_revoke'){body.target_approval_id=saPrior.value;resource=saSelected.scopes.find(s=>s.id===saPrior.value)?.resource_id}else return;
+ if(!Object.hasOwn(saCatalog,resource)||!window.confirm('Submit '+saActions[body.kind].toLowerCase()+' for '+saName(saSelected)+' · '+saLabel(resource)+' to an independent executive? No SharePoint access will change.'))return;
+ saBusy=true;saControls();saStatus('Recording the request for independent review…');
+ try{await saAuthority();const r=await call(saBase+'/requests','POST',body);if(!saVerified(r)||!saId(r.request_id)||r.status!=='pending')throw Error('Request not verified');saBusy=false;await saRefresh('Request recorded. ')}
+ catch{saBusy=false;saClear();saStatus('Request could not be verified. Refresh the register before trying anything again.')}
+});
+
+async function start(){if(!token){status.textContent='Please sign in first.';return}try{const data=await call('/auth/me');signedInUser=data.user||null;const roles=(data.user?.roles||[]).map(x=>String(x).toLowerCase().replace(/[\s-]+/g,'_'));status.textContent='Signed in. Checking management permissions…';try{const d=await call('/access-api/status');if(!d.can_view){status.textContent='Your account does not have management access.';return}status.textContent='Signed in. Secure management access verified.';workspace.hidden=false;epEnable(d);wlEnable(d);paEnable(d);saEnable(d);if(d.can_review===true||roles.includes('ceo')||roles.includes('coo')){document.getElementById('mqa-workplace-connection').hidden=false;}const own=document.getElementById('user-directory');if(signedInUser){own.replaceChildren();const card=document.createElement('div');card.className='request-card';const heading=document.createElement('strong');heading.textContent=[signedInUser.first_name,signedInUser.last_name].filter(Boolean).join(' ')||'Your account';const detail=document.createElement('p');detail.textContent='Verified session roles: '+((signedInUser.roles||[]).join(', ')||'Not provided');card.append(heading,detail);own.append(card)}document.getElementById('audit-status').textContent='Management access verified. Audit actions remain enforced by the backend.';if(d.management_ready===true&&d.can_request===true){submit.disabled=false;document.getElementById('availability').textContent='Secure onboarding requests are available. Requests do not create accounts or assign permissions.';loadRequests();loadPositionDirectory();loadDepartmentAssignments();loadAuditRecords();loadExistingChangeWorkspace()}else document.getElementById('availability').textContent=d.missing_tables?.length?'D1 migration incomplete: '+d.missing_tables.join(', '):'Account onboarding is not enabled for this account.'}catch(e){status.textContent='Management verification failed: '+e.message;document.getElementById('availability').textContent='Account onboarding is disabled until this connection is repaired.'}}catch(e){status.textContent='Unable to verify your account: '+e.message}}document.getElementById('request-filter').addEventListener('change',()=>{if(cachedRequests!==null)loadRequests()});const onboardingPosition=document.querySelector('#invite [name="position_code"]');function toggleAtLargeFields(){document.getElementById('at-large-specialty').hidden=onboardingPosition.value!=='board_member_at_large'}onboardingPosition.addEventListener('change',toggleAtLargeFields);toggleAtLargeFields();
 const obDept=document.getElementById('ob-department');
 const obForm=document.getElementById('invite');
 const obDepartments=new Set(['Community Programs','Housing & Support Services','Events & Development','Volunteer Services & Engagement']);
