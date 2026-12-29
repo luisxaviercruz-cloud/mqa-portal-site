@@ -103,7 +103,25 @@
 @media(max-width:430px){#onboarding .ob-plan-grid{grid-template-columns:1fr}}
 </style><style>
 #workplace-lifecycle-panel[hidden],#wl-results[hidden]{display:none!important}
-#wl-monitor-results[hidden]{display:none!important}
+#wl-monitor-results[hidden],#wc-details[hidden]{display:none!important}
+#workplace-lifecycle-panel #wc-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
+#workplace-lifecycle-panel .wc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+#workplace-lifecycle-panel .wc-card,#workplace-lifecycle-panel .wc-individual{border:1px solid #e5dce9;border-radius:10px;background:#fff;padding:14px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel .wc-card h5,#workplace-lifecycle-panel .wc-individual h5{margin:0;color:#482166;font-size:14px}
+#workplace-lifecycle-panel .wc-card strong{display:block;margin-top:6px;font-size:26px;font-variant-numeric:tabular-nums;color:#302039}
+#workplace-lifecycle-panel .wc-card p,#workplace-lifecycle-panel .wc-limits p{font-size:13px;line-height:1.45;margin:6px 0 0;color:#655a6b}
+#workplace-lifecycle-panel .wc-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:12px 0}
+#workplace-lifecycle-panel .wc-controls label{flex:1 1 180px;min-width:0;margin:0;font-size:13px}
+#workplace-lifecycle-panel .wc-controls select{margin-top:4px;font-size:14px;max-width:100%}
+#workplace-lifecycle-panel #wc-status{font-size:13px;line-height:1.5;color:#655a6b}
+#workplace-lifecycle-panel .wc-assessment{background:#faf7ef;border-left:4px solid #d6a72a;padding:10px;border-radius:6px;font-weight:650;font-size:14px}
+#workplace-lifecycle-panel #wc-findings{margin:0}
+#workplace-lifecycle-panel #wc-findings>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid #eee7f1;font-size:13px}
+#workplace-lifecycle-panel #wc-findings dt{font-weight:650;color:#482166}
+#workplace-lifecycle-panel #wc-findings dd{margin:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel .wc-limits{border-left:4px solid #8254a3;background:#f7f0fa;border-radius:7px;padding:12px;margin:12px 0;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:650px){#workplace-lifecycle-panel .wc-grid{grid-template-columns:1fr}#workplace-lifecycle-panel #wc-findings>div{grid-template-columns:1fr;gap:4px}}
+
 #workplace-lifecycle-panel .wl-section-title{font-size:15px;color:#482166;margin:18px 0 6px}
 #workplace-lifecycle-panel .wl-caption{color:#655a6b;font-size:12px;line-height:1.5}
 #workplace-lifecycle-panel .wl-queue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
@@ -233,7 +251,29 @@
  </div>
  <p id="wl-monitor-time" class="wl-caption"></p>
  <div class="wl-native-summary"><strong>Native SharePoint access</strong><span>Not assessed by this snapshot</span><p>Individual verification remains a separate authorized check. This monitor makes no native access calls, does not measure permission discrepancies, and cannot establish compliance.</p></div>
- <div class="wl-actions"><button type="button" id="wl-review-link">Open Executive Review</button><button type="button" id="wl-employee-link">Open employee workplace preview</button></div>
+ <div id="wc-panel" aria-labelledby="wc-title">
+ <h4 id="wc-title" class="wl-section-title">Employee Access Compliance Review</h4>
+ <p class="wl-caption">Review follow-up indicators from portal records. No compliance certification, native permissions inspection, or automated corrections.</p>
+ <div id="wc-overview" class="wc-grid" aria-live="polite">
+  <article class="wc-card"><h5>Employment, role &amp; identity</h5><strong id="wc-proof-count">—</strong><p>Lifecycle records needing paid approval, role or identity review, including no current paid approval.</p></article>
+  <article class="wc-card"><h5>Access change follow-up</h5><strong id="wc-change-count">—</strong><p>Manual reconciliation, uncertain writes, changed eligibility or pending revocation.</p></article>
+  <article class="wc-card"><h5>Native evidence needed</h5><strong id="wc-native-count">—</strong><p>Grant candidates, recorded membership and approved revocations needing separate native evidence.</p></article>
+ </div>
+ <p id="wc-summary" class="wl-caption" role="status"></p>
+ <div class="wc-individual">
+  <h5>Individual employee record review</h5>
+  <p class="wl-caption">Only employees returned by the existing department approval register are selectable. This excludes your own account and is not a complete tenant employee directory.</p>
+  <div class="wc-controls"><button type="button" id="wc-load">Load review register</button><label for="wc-employee">Employee record<select id="wc-employee" disabled><option value="">Choose employee</option></select></label><button type="button" id="wc-check" disabled>Review selected record</button></div>
+  <p id="wc-status" role="status">Load the register to begin. No individual review performed.</p>
+  <div id="wc-details" hidden>
+   <p id="wc-assessment" class="wc-assessment" role="status"></p>
+   <dl id="wc-findings"></dl>
+   <p id="wc-time" class="wl-caption"></p>
+  </div>
+ </div>
+ <div class="wc-limits"><strong>Native and restricted workspaces: not assessed</strong><p>Home Site effective access, Executive Hub, HR, and Collective Action Group permissions require separate authorized evidence. No conclusion about unauthorized access, actual access levels, or legal compliance can be drawn from these records.</p></div>
+</div>
+<div class="wl-actions"><button type="button" id="wl-review-link">Open Executive Review</button><button type="button" id="wl-employee-link">Open employee workplace preview</button></div>
 </div></div><div class="grid"><article class="tile"><h3>Executive leadership</h3><p>CEO and COO: organization-wide oversight and separate executive review. No self-approval.</p></article><article class="tile"><h3>Department leadership</h3><p>Directors and Coordinators: work within authorized department scope. Recruiting someone does not grant account access.</p></article><article class="tile"><h3>Staff, Volunteers &amp; Ambassadors</h3><p>Access depends on approved assignments. Ambassadors are unpaid and belong to Events &amp; Development.</p></article><article class="tile"><h3>Board governance</h3><p>Board roles, including Board Member at Large, do not imply executive or system administrator permissions.</p></article></div><h3>Verified management status</h3><div id="audit-status" class="muted">Access verification required.</div><div class="request-actions"><button type="button" id="refresh-audit">Refresh Audit Records</button></div><p id="audit-record-status" class="muted" role="status">Audit records not loaded.</p><div id="audit-records"></div></section></div></div></div></div></main><dialog id="mqa-employee-preview" aria-labelledby="mqa-employee-preview-title">
  <div class="ep-toolbar">
   <div><h2 class="ep-title" id="mqa-employee-preview-title">Employee Preview</h2><span class="ep-label" id="ep-mode-label">Simulation only · Your real permissions are unchanged</span></div>
@@ -675,6 +715,7 @@ const wlKeys=wlGroups.flatMap(g=>g.entries.map(e=>e[0]));
 let wlAllowed=false,wlEpoch=0;
 const wlMonitor=document.getElementById('wl-monitor-results');
 function wlClear(){
+ wcReset();
  wlMonitor.hidden=true;
  for(const key of ['paid','scope']){document.getElementById('wl-'+key+'-status').textContent='';document.getElementById('wl-'+key+'-counts').replaceChildren();}
  document.getElementById('wl-monitor-time').textContent='';
@@ -766,6 +807,7 @@ wlRefresh.addEventListener('click',async()=>{
   if(paid&&scope&&paid.actor!==scope.actor){paid=null;scope=null;}
   if(typeof actor==='string'&&actor){if(paid&&paid.actor!==actor)paid=null;if(scope&&scope.actor!==actor)scope=null;}
   if(p)wlRender(p);
+  wcRenderOverview(p);
   wlRenderQueue('paid',paid);wlRenderQueue('scope',scope);
   document.getElementById('wl-monitor-time').textContent='Retrieved '+new Date().toLocaleString()+' · Registers are separate observations, not a synchronized audit.';
   wlMonitor.hidden=false;
@@ -777,6 +819,98 @@ wlRefresh.addEventListener('click',async()=>{
 });
 document.getElementById('wl-review-link').addEventListener('click',()=>{if(!wlAllowed||wlMonitor.hidden)return;showView('reviews');});
 document.getElementById('wl-employee-link').addEventListener('click',()=>{if(!wlAllowed||wlMonitor.hidden)return;document.getElementById('mqa-employee-preview-open').click();});
+
+// Step 4B: record-only follow-up. Explicit executive review, never a native permission test.
+const wcEl=id=>document.getElementById(id),wcLoad=wcEl('wc-load'),wcSelect=wcEl('wc-employee'),wcCheck=wcEl('wc-check'),wcStatus=wcEl('wc-status');
+let wcEpoch=0,wcPeople=[],wcActor=null,wcBusy=false;
+const wcGroups=Object.freeze({
+ proof:['awaiting_paid_approval','approval_or_role_review','identity_review','no_current_approval'],
+ change:['manual_review','pending_write_review','eligibility_changed_review','pending_revocation_review'],
+ native:['grant_candidate_check_native','recorded_managed_check_native','removal_provenance_required']
+});
+function wcRenderOverview(p){
+ for(const [key,states] of Object.entries(wcGroups))wcEl('wc-'+key+'-count').textContent=p?String(states.reduce((n,k)=>n+p.counts[k],0)):'—';
+ wcEl('wc-summary').textContent=!p?'Lifecycle source unavailable. Follow-up totals are not assessed.':p.total===0?'No lifecycle records were returned. This is not evidence that employee access is compliant.':'Each count represents distinct lifecycle status records within its category, not unique employees. Recorded revocations are excluded from these follow-up totals; native removal is not verified.';
+}
+function wcClearDetails(){
+ wcEl('wc-details').hidden=true;wcEl('wc-findings').replaceChildren();wcEl('wc-assessment').textContent='';wcEl('wc-time').textContent='';
+}
+function wcReset(){
+ wcEpoch++;wcPeople=[];wcActor=null;wcBusy=false;wcSelect.replaceChildren(new Option('Choose employee',''));wcSelect.disabled=true;wcCheck.disabled=true;wcLoad.disabled=false;wcClearDetails();wcRenderOverview(null);wcActualStatus('Load the register to begin. No individual review performed.');
+}
+function wcActualStatus(message){wcStatus.textContent=message;}
+function wcActive(epoch,parent){return epoch===wcEpoch&&wlActive(parent)&&!wlMonitor.hidden;}
+function wcControls(){
+ wcLoad.disabled=wcBusy;wcSelect.disabled=wcBusy||!wcPeople.length;
+ wcCheck.disabled=wcBusy||!wcActor||!wcPeople.some(p=>p.id===wcSelect.value);
+}
+function wcSameActor(r){
+ return typeof signedInUser?.id==='string'&&signedInUser.id.length>0&&r?.current_user_id===signedInUser.id;
+}
+function wcList(r){
+ if(!epRecordValidateList(r)||!wcSameActor(r))return null;
+ return r.people.map(p=>({id:p.id,label:saName(p)}));
+}
+function wcReviewModel(p){
+ if(p.truncated)return {assessment:'Incomplete record — review cannot be performed',rows:[['Record completeness','Truncated; no employee access conclusion']]};
+ const rows=[
+ ['Paid employment proof',p.paid_verified?'Verified in portal':'Missing or not currently verified'],
+ ['Microsoft identity proof',p.identity_verified?'Verified in portal':'Missing or not currently verified'],
+ ['Pending workspace activity',p.pending?'Pending record or revocation requires review':'No pending workspace activity reported'],
+ ['Recorded workspace approval records',String(p.scopes.length)]
+ ];
+ let mismatch=0,duplicates=0,eligible=0;const seen=new Set();
+ if(p.paid_verified&&p.identity_verified&&!p.pending){
+  for(const row of p.scopes){
+   const key=row.assignment_id+'|'+row.resource_id;
+   if(seen.has(key))duplicates++;seen.add(key);
+   if(p.assignments.some(a=>a.assignment_id===row.assignment_id&&a.resources.includes(row.resource_id)))eligible++;else mismatch++;
+  }
+  rows.push(['Recorded approvals matching current eligible assignments',String(eligible)],['Recorded approvals without matching current eligible assignment',String(mismatch)],['Repeated assignment / workspace approval records',String(duplicates)]);
+ }else rows.push(['Assignment comparison','Not assessed until proofs and pending activity are resolved']);
+ rows.push(['Native Home Site and restricted workspace access','Not assessed']);
+ const attention=!p.paid_verified||!p.identity_verified||p.pending||mismatch>0||duplicates>0;
+ return {assessment:attention?'Portal record follow-up required — no actual access conclusion':'No listed portal-record issue found in this limited review — native access unverified',rows};
+}
+function wcRenderReview(model){
+ const dl=wcEl('wc-findings');dl.replaceChildren();
+ for(const [label,value] of model.rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;row.append(dt,dd);dl.append(row);}
+ wcEl('wc-assessment').textContent=model.assessment;wcEl('wc-time').textContent='Reviewed '+new Date().toLocaleString()+' · Portal records only; not stored.';wcEl('wc-details').hidden=false;
+}
+wcLoad.addEventListener('click',async()=>{
+ if(wcBusy||!wlActive(wlEpoch)||wlMonitor.hidden)return;
+ const parent=wlEpoch,epoch=++wcEpoch;wcPeople=[];wcActor=null;wcSelect.replaceChildren(new Option('Choose employee',''));wcClearDetails();wcBusy=true;wcControls();wcActualStatus('Checking executive authorization and loading review register…');
+ try{
+  const first=await call('/access-api/status');if(!wcActive(epoch,parent))return;
+  if(first?.can_view!==true||first?.can_review!==true){wlEnable(first);return;}
+  const r=await call(saBase);if(!wcActive(epoch,parent))return;
+  const people=wcList(r);if(!people)throw Error('Incomplete or unverified register');
+  const last=await call('/access-api/status');if(!wcActive(epoch,parent))return;
+  if(last?.can_view!==true||last?.can_review!==true){wlEnable(last);return;}
+  wcActor=r.current_user_id;wcPeople=people;
+  for(const person of people)wcSelect.append(new Option(person.label,person.id));
+  wcActualStatus(people.length?'Select an employee to review their current portal record.':'No eligible employee or existing managed department approval records returned. Individual compliance is not assessed.');
+ }catch{if(wcActive(epoch,parent)){wcPeople=[];wcActor=null;wcSelect.replaceChildren(new Option('Choose employee',''));wcActualStatus('Review register unavailable or incomplete. No individual conclusions.');}}
+ finally{if(wcActive(epoch,parent)){wcBusy=false;wcControls();}}
+});
+wcSelect.addEventListener('change',()=>{wcEpoch++;wcBusy=false;wcClearDetails();wcControls();wcActualStatus('Review the selected employee to retrieve current portal evidence.');});
+wcCheck.addEventListener('click',async()=>{
+ const user=wcSelect.value;
+ if(wcBusy||!wlActive(wlEpoch)||wlMonitor.hidden||wcActor!==signedInUser?.id||!wcPeople.some(p=>p.id===user)||user===wcActor)return;
+ const parent=wlEpoch,epoch=++wcEpoch;wcClearDetails();wcBusy=true;wcControls();wcActualStatus('Checking executive authorization and current employee record…');
+ try{
+  const first=await call('/access-api/status');if(!wcActive(epoch,parent))return;
+  if(first?.can_view!==true||first?.can_review!==true){wlEnable(first);return;}
+  const r=await call(saBase+'/employee?user_id='+encodeURIComponent(user));if(!wcActive(epoch,parent)||wcSelect.value!==user)return;
+  if(!epRecordValidateEmployee(r,user))throw Error('Unverified record');
+  const last=await call('/access-api/status');if(!wcActive(epoch,parent)||wcSelect.value!==user)return;
+  if(last?.can_view!==true||last?.can_review!==true){wlEnable(last);return;}
+  if(wcActor!==signedInUser?.id)throw Error('Session changed');
+  wcRenderReview(wcReviewModel(r.employee));wcActualStatus(r.employee.truncated?'Employee record is incomplete. No individual conclusion.':'Individual portal record review complete. No native access checked or changed.');
+ }catch{if(wcActive(epoch,parent)){wcClearDetails();wcActualStatus('Employee record unavailable or unverified. No individual conclusions.');}}
+ finally{if(wcActive(epoch,parent)){wcBusy=false;wcControls();}}
+});
+
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
 const paEl=id=>document.getElementById(id);
