@@ -59,6 +59,15 @@
 #mqa-employee-preview #ep-record-checks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 #mqa-employee-preview #ep-record-checks span{background:white;border:1px solid #e4dce9;border-radius:8px;padding:8px 12px;font-size:13px}
 #mqa-employee-preview .ep-record-caution{margin-top:14px}
+#mqa-employee-preview #ep-reconcile{margin-top:22px;border-top:1px solid #e4dce9;padding-top:18px}
+#mqa-employee-preview #ep-reconcile[hidden]{display:none}
+#mqa-employee-preview #ep-reconcile-rows{display:grid;gap:10px}
+#mqa-employee-preview .ep-reconcile-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;background:white;border:1px solid #e4dce9;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+#mqa-employee-preview .ep-reconcile-row label{display:block;font-weight:650;font-size:13px;margin:0}
+#mqa-employee-preview .ep-reconcile-row select{width:100%;margin:5px 0 0;min-width:0}
+#mqa-employee-preview .ep-reconcile-row strong{display:block}
+#mqa-employee-preview .ep-reconcile-row small{display:block;margin-top:5px;color:#51465d}
+@media(max-width:680px){#mqa-employee-preview .ep-reconcile-row{grid-template-columns:minmax(0,1fr)}}
 #mqa-employee-preview #ep-record-refresh{background:#482166;color:white}
 #mqa-employee-preview .ep-department{border:1px solid #d8e9dc;border-radius:12px;background:#fff;overflow:hidden;max-width:360px;min-width:0}
 #mqa-employee-preview .ep-department-title{background:linear-gradient(110deg,#155c3e,#277e68);color:#fff;padding:25px 15px;font-weight:750;font-size:18px}
@@ -257,6 +266,13 @@
     <h3>Recorded workspace approvals</h3>
     <div id="ep-record-workspaces"></div>
     <p class="ep-sub ep-record-caution">An existing approval may be stale: current role, approval proof and native SharePoint membership need separate verification. No workspace links are provided.</p>
+    <section id="ep-reconcile" hidden aria-labelledby="ep-reconcile-title">
+     <h3 id="ep-reconcile-title">Employee access validation &amp; reconciliation</h3>
+     <p class="ep-sub">Compare current Portal proofs and recorded approvals with independently checked SharePoint access. Native access is not connected; all observations below are manual, unverified by the Portal, and cleared on employee change, refresh or close.</p>
+     <p id="ep-reconcile-summary" role="status" class="ep-sub"></p>
+     <div id="ep-reconcile-rows"></div>
+     <p class="ep-sub ep-record-caution">Check effective access for this exact Microsoft identity, including inherited and group access. Do not use a direct membership list alone. Executive Hub, HR and Collective Action Group require their own approval evidence; this register does not verify those approvals. No observations are saved, no audit entries are created and no permissions are changed.</p>
+    </section>
    </section>
    <div id="ep-home">
     <h2 id="ep-welcome">Welcome to the MQA+ Digital Workplace</h2>
@@ -397,9 +413,60 @@ epDialog.addEventListener('click',event=>{
 // Read-only executive record viewer; never grants permissions or impersonates an employee.
 const epRecordEmployee=document.getElementById('ep-record-employee'),epRecordStatus=document.getElementById('ep-record-status'),epRecordChecks=document.getElementById('ep-record-checks'),epRecordHost=document.getElementById('ep-record-workspaces'),epRecordRefresh=document.getElementById('ep-record-refresh');
 let epRecordEpoch=0,epRecordPeople=[];
+const epRecPanel=document.getElementById('ep-reconcile'),epRecRows=document.getElementById('ep-reconcile-rows'),epRecSummary=document.getElementById('ep-reconcile-summary');
+function epRecClear(){epRecPanel.hidden=true;epRecRows.replaceChildren();epRecSummary.textContent='';}
+// Compare only the exact approved assignment/resource pair. Eligibility alone is not approval.
+function epRecModel(p){
+ const complete=!p.truncated&&!p.pending&&p.paid_verified&&p.identity_verified;
+ const rows=[{key:'home',label:'Home Site',detail:'Basic employee policy: read access only.',state:complete?'home_expected':'review'}];
+ for(const [key,entry] of Object.entries(saCatalog)){
+  const scopes=p.scopes.filter(s=>s.resource_id===key);
+  const matches=scopes.filter(s=>p.assignments.some(a=>a.assignment_id===s.assignment_id&&a.department_id===entry.department&&a.resources.includes(key)));
+  const eligible=p.assignments.some(a=>a.department_id===entry.department&&a.resources.includes(key));
+  const state=!complete?'review':scopes.length>1?'duplicate':scopes.length===1&&matches.length===1?'recorded':scopes.length?'stale':eligible?'eligible':'unmapped';
+  rows.push({key,label:entry.label,detail:saDepartments[entry.department],state});
+ }
+ for(const [key,label,detail] of [['executive','Executive Hub','Separate authorized executive approval'],['hr','HR','Separate explicitly authorized HR approval'],['coalition','Collective Action Group','Separate coalition approval process']])rows.push({key,label,detail,state:'restricted'});
+ return rows;
+}
+const epRecPortalLabels=Object.freeze({home_expected:'Basic read access expected by policy',review:'Portal proofs incomplete or pending — review',duplicate:'Multiple recorded approvals — review',recorded:'Recorded approval matches current role',stale:'Recorded approval no longer matches role — review',eligible:'Eligible role; no recorded approval',unmapped:'No eligible role or recorded approval',restricted:'Separate approval not evaluated'});
+function epRecResult(state,observation){
+ if(!Object.hasOwn(epRecPortalLabels,state)||!['unknown','read','higher','none'].includes(observation))return 'Review required — invalid evidence';
+ if(state==='restricted')return observation==='unknown'?'Separate approval and native access checks required':'Reported access status; separate approval check required';
+ if(['review','duplicate','stale'].includes(state))return 'Review required — resolve Portal evidence first';
+ if(observation==='unknown')return 'Native access not checked';
+ if(state==='home_expected')return observation==='read'?'Reported policy match — not verified':observation==='higher'?'Potential excess permissions — review':'Potential missing basic access — review';
+ if(state==='recorded')return observation==='none'?'Potential missing workspace access — review':'Reported access present; permission level not verified';
+ if(observation==='none')return 'Reported no access — not verified';
+ return 'Potential unrecorded access — review other approval sources';
+}
+function epRecRender(p){
+ epRecClear();
+ const rows=epRecModel(p),epoch=epRecordEpoch;
+ const observations=new Map();
+ function summary(){
+  const checked=observations.size;
+  epRecSummary.textContent=checked+' of '+rows.length+' workspaces manually observed. Portal has independently verified 0 native access results.';
+ }
+ for(const row of rows){
+  const card=document.createElement('div');card.className='ep-reconcile-row';
+  const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('small'),portal=document.createElement('small');
+  title.textContent=row.label;detail.textContent=row.detail;portal.textContent=epRecPortalLabels[row.state];name.append(title,detail,portal);
+  const label=document.createElement('label');label.textContent='Manual effective access observation';
+  const select=document.createElement('select');select.setAttribute('aria-label','Manual effective access observation: '+row.label);
+  for(const [value,caption] of [['unknown','Not checked'],['read','Read access reported'],['higher','Higher / other access reported'],['none','No access reported']])select.append(new Option(caption,value));
+  // Without a complete current identity record, an observation cannot safely be tied to this employee.
+  select.disabled=p.truncated||!p.identity_verified;
+  label.append(select);
+  const result=document.createElement('div'),heading=document.createElement('strong'),body=document.createElement('small');heading.textContent='Reconciliation';body.textContent=epRecResult(row.state,'unknown');result.append(heading,body);
+  select.addEventListener('change',()=>{if(!epRecordActive(epoch)||epRecordEmployee.value!==p.id||select.disabled)return;const value=select.value;if(!['unknown','read','higher','none'].includes(value))return;if(value==='unknown')observations.delete(row.key);else observations.set(row.key,value);body.textContent=epRecResult(row.state,value);summary();});
+  card.append(name,label,result);epRecRows.append(card);
+ }
+ summary();epRecPanel.hidden=false;
+}
 const epRecordActive=epoch=>epoch===epRecordEpoch&&epAllowed&&epDialog.open&&epScenario.value==='records';
 function epRecordClear(){
- epRecordEpoch++;epRecordPeople=[];epRecordEmployee.replaceChildren(new Option('Choose employee',''));epRecordEmployee.disabled=true;epRecordRefresh.disabled=false;
+ epRecordEpoch++;epRecClear();epRecordPeople=[];epRecordEmployee.replaceChildren(new Option('Choose employee',''));epRecordEmployee.disabled=true;epRecordRefresh.disabled=false;
  epRecordChecks.replaceChildren();epRecordChecks.hidden=true;epRecordHost.replaceChildren();epRecordStatus.textContent='';
 }
 function epRecordMode(on){
@@ -420,6 +487,7 @@ function epRecordValidateList(r){
 function epRecordValidateEmployee(r,user){
  const p=r?.employee;
  return saVerified(r)&&p?.id===user&&['paid_verified','identity_verified','pending','truncated'].every(k=>typeof p[k]==='boolean')&&
+  Array.isArray(p.assignments)&&p.assignments.length<=100&&p.assignments.every(a=>a&&saId(a.assignment_id)&&['staff','coordinator','department_director'].includes(a.position_code)&&Array.isArray(a.resources)&&a.resources.length>0&&new Set(a.resources).size===a.resources.length&&a.resources.every(k=>Object.hasOwn(saCatalog,k)&&saCatalog[k].department===a.department_id))&&new Set(p.assignments.map(a=>a.assignment_id)).size===p.assignments.length&&(p.paid_verified&&p.identity_verified||p.assignments.length===0)&&
   Array.isArray(p.scopes)&&p.scopes.length<=100&&p.scopes.every(s=>s&&saId(s.id)&&saId(s.assignment_id)&&Object.hasOwn(saCatalog,s.resource_id))&&new Set(p.scopes.map(s=>s.id)).size===p.scopes.length;
 }
 function epRecordModel(p){
@@ -461,7 +529,7 @@ async function epRecordLoad(){
 }
 epRecordRefresh.addEventListener('click',()=>epRecordLoad());
 epRecordEmployee.addEventListener('change',async()=>{
- const epoch=++epRecordEpoch,user=epRecordEmployee.value;epRecordChecks.replaceChildren();epRecordChecks.hidden=true;epRecordHost.replaceChildren();
+ const epoch=++epRecordEpoch,user=epRecordEmployee.value;epRecClear();epRecordChecks.replaceChildren();epRecordChecks.hidden=true;epRecordHost.replaceChildren();
  if(!epRecordActive(epoch)||!user||!epRecordPeople.some(p=>p.id===user)){epRecordStatus.textContent='Choose an employee.';epRecordMessage('Select an employee','No access is inferred or assigned.');return;}
  epRecordStatus.textContent='Checking the selected employee’s current proofs and recorded approvals…';epRecordMessage('Loading records','No approval records shown while checking.');
  try{
@@ -469,7 +537,7 @@ epRecordEmployee.addEventListener('change',async()=>{
   const r=await call(saBase+'/employee?user_id='+encodeURIComponent(user));if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
   if(!epRecordValidateEmployee(r,user))throw Error('Unverified employee record');
   await saAuthority();if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
-  epRecordRender(r.employee);epRecordStatus.textContent='Portal record review complete. Native SharePoint access remains unverified.';
+  epRecordRender(r.employee);epRecRender(r.employee);epRecordStatus.textContent='Portal record review complete. Native SharePoint access remains unverified.';
  }catch{if(epRecordActive(epoch)){epRecordClear();epRecordStatus.textContent='Employee record could not be verified. No approvals shown.';epRecordMessage('Review unavailable','Refresh the employee register to try again.');}}
 });
 epScenario.addEventListener('change',()=>{
