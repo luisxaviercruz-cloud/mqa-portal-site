@@ -50,8 +50,16 @@
 #mqa-employee-preview .ep-aqua{background:#d9eeee;--ep-accent:#176e72}
 #mqa-employee-preview .ep-empty{border:1px solid #e4dce9;border-radius:10px;background:white;padding:16px;color:#4d4658;font-size:13px;line-height:1.5}
 #mqa-employee-preview .ep-empty strong{display:block;color:#272039;margin-bottom:4px;font-size:15px}
-#mqa-employee-preview #ep-home-workspaces,#mqa-employee-preview #ep-discover-workspaces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),360px));gap:12px}
+#mqa-employee-preview #ep-home-workspaces,#mqa-employee-preview #ep-discover-workspaces,#mqa-employee-preview #ep-record-workspaces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),360px));gap:12px}
 #mqa-employee-preview .ep-empty{grid-column:1/-1}
+#mqa-employee-preview .ep-content.ep-record-mode{grid-template-columns:minmax(0,1fr)}
+#mqa-employee-preview .ep-record-controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+#mqa-employee-preview .ep-record-controls label{font-weight:650;margin:0}
+#mqa-employee-preview .ep-record-controls select{width:auto;max-width:100%;min-width:min(100%,220px);margin:0}
+#mqa-employee-preview #ep-record-checks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#mqa-employee-preview #ep-record-checks span{background:white;border:1px solid #e4dce9;border-radius:8px;padding:8px 12px;font-size:13px}
+#mqa-employee-preview .ep-record-caution{margin-top:14px}
+#mqa-employee-preview #ep-record-refresh{background:#482166;color:white}
 #mqa-employee-preview .ep-department{border:1px solid #d8e9dc;border-radius:12px;background:#fff;overflow:hidden;max-width:360px;min-width:0}
 #mqa-employee-preview .ep-department-title{background:linear-gradient(110deg,#155c3e,#277e68);color:#fff;padding:25px 15px;font-weight:750;font-size:18px}
 #mqa-employee-preview .ep-department-detail{padding:13px 15px;color:#51485b;font-size:13px;line-height:1.5}
@@ -181,10 +189,11 @@
 <p class="wl-caption" id="wl-snapshot"></p><p class="wl-caption">Portal records only. A grant candidate is not a grant, recorded membership is not verified SharePoint access, and recorded revocation is not proof of native removal. Automatic writes remain disabled. Department, HR and Executive permissions are not evaluated here.</p>
 </div></div><div class="grid"><article class="tile"><h3>Executive leadership</h3><p>CEO and COO: organization-wide oversight and separate executive review. No self-approval.</p></article><article class="tile"><h3>Department leadership</h3><p>Directors and Coordinators: work within authorized department scope. Recruiting someone does not grant account access.</p></article><article class="tile"><h3>Staff, Volunteers &amp; Ambassadors</h3><p>Access depends on approved assignments. Ambassadors are unpaid and belong to Events &amp; Development.</p></article><article class="tile"><h3>Board governance</h3><p>Board roles, including Board Member at Large, do not imply executive or system administrator permissions.</p></article></div><h3>Verified management status</h3><div id="audit-status" class="muted">Access verification required.</div><div class="request-actions"><button type="button" id="refresh-audit">Refresh Audit Records</button></div><p id="audit-record-status" class="muted" role="status">Audit records not loaded.</p><div id="audit-records"></div></section></div></div></div></div></main><dialog id="mqa-employee-preview" aria-labelledby="mqa-employee-preview-title">
  <div class="ep-toolbar">
-  <div><h2 class="ep-title" id="mqa-employee-preview-title">Employee Preview</h2><span class="ep-label">Simulation only · Your real permissions are unchanged</span></div>
+  <div><h2 class="ep-title" id="mqa-employee-preview-title">Employee Preview</h2><span class="ep-label" id="ep-mode-label">Simulation only · Your real permissions are unchanged</span></div>
   <div class="ep-toolbar-controls">
    <label class="ep-scenario">Access scenario<select id="ep-scenario">
     <option value="">Basic employee — Home only</option>
+    <option value="records">Employee approval records — read-only</option>
     <option value="pending">Department request — pending</option>
     <option value="denied">Department request — denied</option>
     <optgroup label="Community Programs">
@@ -235,6 +244,20 @@
    <button type="button" data-ep-page="support"><span class="ep-side-icon" aria-hidden="true">?</span>Support / Workplace Access</button>
   </nav>
   <div class="ep-main">
+   <section id="ep-records" hidden aria-labelledby="ep-record-title">
+    <h2 id="ep-record-title">Employee approval records</h2>
+    <p class="ep-sub">Executive review only. These are Portal records, not an employee sign-in, live SharePoint membership or access grant.</p>
+    <div class="ep-record-controls">
+     <label for="ep-record-employee">Employee</label>
+     <select id="ep-record-employee" disabled><option value="">Choose employee</option></select>
+     <button type="button" id="ep-record-refresh">Refresh employee records</button>
+    </div>
+    <p id="ep-record-status" role="status" class="ep-sub"></p>
+    <div id="ep-record-checks" hidden></div>
+    <h3>Recorded workspace approvals</h3>
+    <div id="ep-record-workspaces"></div>
+    <p class="ep-sub ep-record-caution">An existing approval may be stale: current role, approval proof and native SharePoint membership need separate verification. No workspace links are provided.</p>
+   </section>
    <div id="ep-home">
     <h2 id="ep-welcome">Welcome to the MQA+ Digital Workplace</h2>
     <p class="ep-sub">Your central space to collaborate, manage work, and move our mission forward.</p>
@@ -331,7 +354,7 @@ function epRenderWorkspaces(){
  }
 }
 function epShow(page){
- if(!epDialog.open||!epAllowed)return;
+ if(!epDialog.open||!epAllowed||epScenario.value==='records')return;
  if(!['home','discover'].includes(page)&&!Object.hasOwn(epDetails,page))page='home';
  document.getElementById('ep-home').hidden=page!=='home';
  document.getElementById('ep-discover').hidden=page!=='discover';
@@ -371,10 +394,93 @@ epDialog.addEventListener('click',event=>{
  const button=event.target.closest('button[data-ep-page]');
  if(button&&epDialog.contains(button))epShow(button.dataset.epPage);
 });
-epScenario.addEventListener('change',()=>{if(epDialog.open&&epAllowed)epRenderWorkspaces()});
+// Read-only executive record viewer; never grants permissions or impersonates an employee.
+const epRecordEmployee=document.getElementById('ep-record-employee'),epRecordStatus=document.getElementById('ep-record-status'),epRecordChecks=document.getElementById('ep-record-checks'),epRecordHost=document.getElementById('ep-record-workspaces'),epRecordRefresh=document.getElementById('ep-record-refresh');
+let epRecordEpoch=0,epRecordPeople=[];
+const epRecordActive=epoch=>epoch===epRecordEpoch&&epAllowed&&epDialog.open&&epScenario.value==='records';
+function epRecordClear(){
+ epRecordEpoch++;epRecordPeople=[];epRecordEmployee.replaceChildren(new Option('Choose employee',''));epRecordEmployee.disabled=true;epRecordRefresh.disabled=false;
+ epRecordChecks.replaceChildren();epRecordChecks.hidden=true;epRecordHost.replaceChildren();epRecordStatus.textContent='';
+}
+function epRecordMode(on){
+ document.getElementById('ep-mode-label').textContent=on?'Read-only executive records · No access granted':'Simulation only · Your real permissions are unchanged';
+ epDialog.querySelector('.ep-navband').hidden=on;epDialog.querySelector('.ep-side').hidden=on;epDialog.querySelector('.ep-content').classList.toggle('ep-record-mode',on);
+ document.getElementById('ep-records').hidden=!on;
+ if(on){for(const id of ['ep-home','ep-discover','ep-detail'])document.getElementById(id).hidden=true;}
+ else {epRecordClear();epRenderWorkspaces();epShow('home');}
+}
+function epRecordMessage(title,note){
+ const card=document.createElement('div');card.className='ep-empty';
+ const strong=document.createElement('strong');strong.textContent=title;const detail=document.createElement('span');detail.textContent=note;card.append(strong,detail);epRecordHost.replaceChildren(card);
+}
+function epRecordValidateList(r){
+ return saVerified(r)&&saValidCatalog(r.catalog)&&saId(r.current_user_id)&&Array.isArray(r.people)&&r.people.length<=300&&r.people_truncated===false&&
+  r.people.every(p=>p&&saId(p.id)&&p.id!==r.current_user_id)&&new Set(r.people.map(p=>p.id)).size===r.people.length;
+}
+function epRecordValidateEmployee(r,user){
+ const p=r?.employee;
+ return saVerified(r)&&p?.id===user&&['paid_verified','identity_verified','pending','truncated'].every(k=>typeof p[k]==='boolean')&&
+  Array.isArray(p.scopes)&&p.scopes.length<=100&&p.scopes.every(s=>s&&saId(s.id)&&saId(s.assignment_id)&&Object.hasOwn(saCatalog,s.resource_id))&&new Set(p.scopes.map(s=>s.id)).size===p.scopes.length;
+}
+function epRecordModel(p){
+ if(p.truncated)return {keys:[],title:'Review required',note:'Employee records were incomplete or truncated.'};
+ if(!p.paid_verified||!p.identity_verified)return {keys:[],title:'Review required',note:'Current paid-employment and Microsoft identity proofs are both required before showing workspace records here.'};
+ if(p.pending)return {keys:[],title:'Review pending',note:'Resolve pending workspace requests or revocations in Executive Review.'};
+ const keys=[...new Set(p.scopes.map(s=>s.resource_id))];
+ return {keys,title:'No recorded workspace approvals',note:'No active approval records were returned. This is not verification of native SharePoint access.'};
+}
+function epRecordRender(p){
+ epRecordChecks.replaceChildren();epRecordChecks.hidden=false;
+ for(const label of [p.paid_verified?'Paid employment: verified':'Paid employment: review required',p.identity_verified?'Microsoft link: verified':'Microsoft link: review required',p.pending?'Workspace request: pending':'Workspace request: none pending','Native access: not verified']){
+  const item=document.createElement('span');item.textContent=label;epRecordChecks.append(item);
+ }
+ const model=epRecordModel(p);epRecordHost.replaceChildren();
+ if(!model.keys.length){epRecordMessage(model.title,model.note);return;}
+ for(const key of model.keys){
+  const card=document.createElement('div');card.className='ep-department';
+  const title=document.createElement('div');title.className='ep-department-title';title.textContent=saCatalog[key].label;
+  const note=document.createElement('div');note.className='ep-department-detail';note.textContent=(saDepartments[saCatalog[key].department]||'Department')+' · Recorded approval only. Current workspace eligibility and native access not verified.';
+  card.append(title,note);epRecordHost.append(card);
+ }
+}
+async function epRecordLoad(){
+ epRecordClear();const epoch=epRecordEpoch;if(!epRecordActive(epoch))return;
+ epRecordRefresh.disabled=true;epRecordStatus.textContent='Checking executive authorization and loading employee records…';epRecordMessage('Loading records','No employee approval information is displayed until verified.');
+ try{
+  await saAuthority();if(!epRecordActive(epoch))return;
+  const r=await call(saBase);if(!epRecordActive(epoch))return;
+  if(!epRecordValidateList(r))throw Error('Unverified or incomplete employee register');
+  await saAuthority();if(!epRecordActive(epoch))return;
+  epRecordPeople=r.people.map(p=>({id:p.id,label:saName(p)}));
+  for(const person of epRecordPeople)epRecordEmployee.append(new Option(person.label,person.id));
+  epRecordEmployee.disabled=!epRecordPeople.length;
+  epRecordStatus.textContent=epRecordPeople.length?'Choose an employee to check their recorded approvals.':'No eligible employee or existing managed department approval records were returned.';
+  epRecordMessage(epRecordPeople.length?'Select an employee':'No employee records available','No workspace access is inferred or assigned.');
+ }catch{if(epRecordActive(epoch)){epRecordClear();epRecordStatus.textContent='Employee register unavailable or could not be verified. No records shown.';epRecordMessage('Review unavailable','Refresh after verifying your executive access.');}}
+ finally{if(epRecordActive(epoch))epRecordRefresh.disabled=false;}
+}
+epRecordRefresh.addEventListener('click',()=>epRecordLoad());
+epRecordEmployee.addEventListener('change',async()=>{
+ const epoch=++epRecordEpoch,user=epRecordEmployee.value;epRecordChecks.replaceChildren();epRecordChecks.hidden=true;epRecordHost.replaceChildren();
+ if(!epRecordActive(epoch)||!user||!epRecordPeople.some(p=>p.id===user)){epRecordStatus.textContent='Choose an employee.';epRecordMessage('Select an employee','No access is inferred or assigned.');return;}
+ epRecordStatus.textContent='Checking the selected employee’s current proofs and recorded approvals…';epRecordMessage('Loading records','No approval records shown while checking.');
+ try{
+  await saAuthority();if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
+  const r=await call(saBase+'/employee?user_id='+encodeURIComponent(user));if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
+  if(!epRecordValidateEmployee(r,user))throw Error('Unverified employee record');
+  await saAuthority();if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
+  epRecordRender(r.employee);epRecordStatus.textContent='Portal record review complete. Native SharePoint access remains unverified.';
+ }catch{if(epRecordActive(epoch)){epRecordClear();epRecordStatus.textContent='Employee record could not be verified. No approvals shown.';epRecordMessage('Review unavailable','Refresh the employee register to try again.');}}
+});
+epScenario.addEventListener('change',()=>{
+ if(!epDialog.open||!epAllowed)return;
+ if(epScenario.value==='records'){epRecordMode(true);epRecordLoad();}
+ else if(!document.getElementById('ep-records').hidden){epRecordMode(false);}
+ else epRenderWorkspaces();
+});
 document.getElementById('ep-close').addEventListener('click',()=>epDialog.close());
 epDialog.addEventListener('close',()=>{
- epScenario.value='';epRenderWorkspaces();
+ epScenario.value='';epRecordMode(false);
  document.getElementById('ep-welcome').textContent='Welcome to the MQA+ Digital Workplace';
  if(!epOpen.hidden)epOpen.focus();
 });
