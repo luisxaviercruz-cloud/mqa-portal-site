@@ -64,6 +64,8 @@
 .native-home-review h4{margin:0 0 6px}.native-home-review p{margin:6px 0;line-height:1.45}
 .native-home-review a,#mqa-employee-preview .ep-native-home-link{display:inline-block;font-weight:650;color:#482166;text-decoration:underline;overflow-wrap:anywhere}
 #mqa-employee-preview .ep-native-home-link{font-size:13px;margin-top:8px}
+#mqa-employee-preview .ep-native-home-check{display:block;width:100%;margin-top:10px;font-size:13px;white-space:normal;text-align:center}
+#mqa-employee-preview .ep-native-home-status{line-height:1.45}
 #mqa-employee-preview #ep-reconcile{margin-top:22px;border-top:1px solid #e4dce9;padding-top:18px}
 #mqa-employee-preview #ep-reconcile[hidden]{display:none}
 #mqa-employee-preview #ep-reconcile-rows{display:grid;gap:10px}
@@ -273,7 +275,7 @@
     <p class="ep-sub ep-record-caution">An existing approval may be stale: current role, approval proof and native SharePoint membership need separate verification. No workspace links are provided.</p>
     <section id="ep-reconcile" hidden aria-labelledby="ep-reconcile-title">
      <h3 id="ep-reconcile-title">Employee access validation &amp; reconciliation</h3>
-     <p class="ep-sub">Compare current Portal proofs and recorded approvals with independently checked SharePoint access. Automated individual access checks are not connected. Use the native Home Site permissions checker for the exact verified Microsoft identity. All observations below are manual, unverified by the Portal, and cleared on employee change, refresh or close.</p>
+     <p class="ep-sub">Compare Portal approvals with SharePoint access. Eligible employees can be checked at the Home Site web only. Manual observations remain separate and unverified; all results clear on employee change, refresh or close.</p>
      <p id="ep-reconcile-summary" role="status" class="ep-sub"></p>
      <div id="ep-reconcile-rows"></div>
      <p class="ep-sub ep-record-caution">Check effective access for this exact Microsoft identity, including inherited and group access. Do not use a direct membership list alone. Executive Hub, HR and Collective Action Group require their own approval evidence; this register does not verify those approvals. No observations are saved, no audit entries are created and no permissions are changed.</p>
@@ -469,19 +471,57 @@ function epRecResult(state,observation){
  if(observation==='none')return 'Reported no access — not verified';
  return 'Potential unrecorded access — review other approval sources';
 }
+const epNativeEndpoint='/access-api/workplace-admin/native-home-employee';
+const epNativeLabels=Object.freeze({
+ read_only_at_web:'Verified: Home Site web permissions match the read-only policy.',
+ elevated_or_nonstandard:'Review required: elevated or nonstandard Home Site web permissions detected.',
+ basic_read_not_confirmed:'Required basic Home Site web permissions were not confirmed.',
+ identity_unverified:'Microsoft identity did not match or changed during verification.',
+ identity_unavailable:'Native identity evidence unavailable. No access conclusion.',
+ permission_unavailable:'Native permission evidence unavailable. No access conclusion.',
+ metadata_unavailable:'Home Site configuration could not be verified. No access conclusion.'
+});
+const epNativeEligible=p=>p?.paid_verified===true&&p.identity_verified===true&&p.pending===false&&p.truncated===false&&typeof p.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id);
+function epNativeResultValid(r,user){
+ const a=r?.individual;
+ return r?.ok===true&&Object.keys(r).sort().join(',')==='individual,ok'&&a&&Object.keys(a).sort().join(',')==='automatic_writes_enabled,employee_access_verified,observed_at,resource,source,state,subject_user_id'&&a.subject_user_id===user&&a.source==='native_sharepoint_web_effective_permissions'&&a.resource==='sharepoint_home'&&Object.hasOwn(epNativeLabels,a.state)&&a.automatic_writes_enabled===false&&a.employee_access_verified===(a.state==='read_only_at_web')&&typeof a.observed_at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(a.observed_at)&&Number.isFinite(Date.parse(a.observed_at))&&Math.abs(Date.now()-Date.parse(a.observed_at))<=300000;
+}
 function epRecRender(p){
  epRecClear();
  const rows=epRecModel(p),epoch=epRecordEpoch;
  const observations=new Map();
+ let nativeReadVerified=false;
  function summary(){
   const checked=observations.size;
-  epRecSummary.textContent=checked+' of '+rows.length+' workspaces manually observed. Portal has independently verified 0 individual native access results.';
+  epRecSummary.textContent=checked+' of '+rows.length+' workspaces manually observed. '+(nativeReadVerified?'Home Site read-only web access verified for this selected employee.':'Home Site read-only web access not verified.');
  }
  for(const row of rows){
   const card=document.createElement('div');card.className='ep-reconcile-row';
   const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('small'),portal=document.createElement('small');
   title.textContent=row.label;detail.textContent=row.detail;portal.textContent=epRecPortalLabels[row.state];name.append(title,detail,portal);
-  if(row.key==='home'){const link=document.createElement('a');link.className='ep-native-home-link';link.href='https://mcultural.sharepoint.com/_layouts/15/user.aspx';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open native Home Site permissions';name.append(link);}
+  if(row.key==='home'){
+   const link=document.createElement('a');link.className='ep-native-home-link';link.href='https://mcultural.sharepoint.com/_layouts/15/user.aspx';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open native Home Site permissions';name.append(link);
+   const check=document.createElement('button'),status=document.createElement('small');
+   check.type='button';check.className='ep-native-home-check';status.className='ep-native-home-status';check.textContent='Verify Home Site access';check.disabled=!epNativeEligible(p);
+   status.setAttribute('role','status');status.textContent=check.disabled?'Complete current paid-employment and identity proofs, and resolve pending records first.':'Read-only, on request. Checks web-level access only, not access to each page or file.';
+   const active=()=>epRecordActive(epoch)&&epRecordEmployee.value===p.id&&check.isConnected;
+   check.addEventListener('click',async()=>{
+    if(check.disabled||!active()||!epNativeEligible(p))return;
+    check.disabled=true;nativeReadVerified=false;summary();status.textContent='Checking current authorization and native Home Site identity…';
+    try{
+     await saAuthority();if(!active())return;
+     const r=await call(epNativeEndpoint+'?user_id='+encodeURIComponent(p.id));if(!active())return;
+     if(!epNativeResultValid(r,p.id))throw Error('Unverified native result');
+     await saAuthority();if(!active())return;
+     nativeReadVerified=r.individual.employee_access_verified===true;
+     status.textContent=epNativeLabels[r.individual.state]+' Observed '+displayDate(r.individual.observed_at)+'. No permissions changed.';
+     summary();
+    }catch{
+     if(active()){nativeReadVerified=false;status.textContent='Verification unavailable or disabled. No access conclusion. Refresh employee records before retrying.';summary();}
+    }finally{if(active())check.disabled=!epNativeEligible(p);}
+   });
+   name.append(check,status);
+  }
   const label=document.createElement('label');label.textContent='Manual effective access observation';
   const select=document.createElement('select');select.setAttribute('aria-label','Manual effective access observation: '+row.label);
   for(const [value,caption] of [['unknown','Not checked'],['read','Read access reported'],['higher','Higher / other access reported'],['none','No access reported']])select.append(new Option(caption,value));
@@ -567,7 +607,7 @@ epRecordEmployee.addEventListener('change',async()=>{
   const r=await call(saBase+'/employee?user_id='+encodeURIComponent(user));if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
   if(!epRecordValidateEmployee(r,user))throw Error('Unverified employee record');
   await saAuthority();if(!epRecordActive(epoch)||epRecordEmployee.value!==user)return;
-  epRecordRender(r.employee);epRecRender(r.employee);epRecordStatus.textContent='Portal record review complete. Native SharePoint access remains unverified.';
+  epRecordRender(r.employee);epRecRender(r.employee);epRecordStatus.textContent='Portal record review complete. Check Home Site web access separately if eligible.';
  }catch{if(epRecordActive(epoch)){epRecordClear();epRecordStatus.textContent='Employee record could not be verified. No approvals shown.';epRecordMessage('Review unavailable','Refresh the employee register to try again.');}}
 });
 epScenario.addEventListener('change',()=>{
