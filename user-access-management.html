@@ -103,7 +103,27 @@
 @media(max-width:430px){#onboarding .ob-plan-grid{grid-template-columns:1fr}}
 </style><style>
 #workplace-lifecycle-panel[hidden],#wl-results[hidden]{display:none!important}
-#wl-monitor-results[hidden],#wc-details[hidden],#wt-panel [hidden],#wg-panel[hidden]{display:none!important}
+#wl-monitor-results[hidden],#wc-details[hidden],#wt-panel [hidden],#wg-panel[hidden],#gc-panel [hidden]{display:none!important}
+#workplace-lifecycle-panel #gc-panel{margin:14px 0 20px;background:#fff;border:1px solid #ded1e7;border-radius:12px;padding:16px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #gc-panel h4{margin:0;color:#482166;font-size:16px}
+#workplace-lifecycle-panel #gc-panel h5{color:#482166;font-size:14px;margin:14px 0 7px}
+#workplace-lifecycle-panel #gc-status{background:#f7f0fa;border-radius:8px;padding:11px;font-size:13px;font-weight:650;color:#482166}
+#workplace-lifecycle-panel #gc-priorities{display:grid;gap:8px;margin:8px 0}
+#workplace-lifecycle-panel .gc-item{border:1px solid #e5dce9;border-left:4px solid #8254a3;border-radius:8px;padding:11px;min-width:0}
+#workplace-lifecycle-panel .gc-item[data-level="review first"]{border-left-color:#ba7432}
+#workplace-lifecycle-panel .gc-item[data-level="not assessed"]{border-left-color:#89929e}
+#workplace-lifecycle-panel .gc-item-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#482166;font-size:13px}
+#workplace-lifecycle-panel .gc-item-head span{font-size:12px;font-weight:650;color:#655a6b}
+#workplace-lifecycle-panel .gc-item p{margin:6px 0 0;font-size:13px;line-height:1.45;color:#655a6b}
+#workplace-lifecycle-panel .gc-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#workplace-lifecycle-panel .gc-roles div{background:#f8f5fa;padding:10px;border-radius:8px;min-width:0;font-size:13px}
+#workplace-lifecycle-panel .gc-roles dt{font-weight:650;color:#482166}
+#workplace-lifecycle-panel .gc-roles dd{margin:5px 0 0;color:#655a6b}
+#workplace-lifecycle-panel .gc-nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#workplace-lifecycle-panel .gc-nav button{background:#f1e7f7;color:#482166;border:1px solid #e4d8ee;max-width:100%;white-space:normal;font-size:13px}
+#workplace-lifecycle-panel .gc-nav button:disabled{opacity:.55;cursor:not-allowed}
+#workplace-lifecycle-panel #gc-readiness{font-size:13px;line-height:1.5;color:#482166;background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:12px}
+@media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
 #workplace-lifecycle-panel .wg-summary h5{margin:0 0 8px;color:#482166;font-size:14px}
@@ -260,8 +280,35 @@
 <div class="wl-head"><div><h3 id="wl-title">Employee Access Monitoring</h3><p>Executive oversight of lifecycle records and approval queues for the Digital Workplace.</p></div><span class="wl-pill">Read-only</span></div>
 <div class="wl-actions"><button type="button" id="wl-refresh">Refresh monitoring</button><span class="muted" style="font-size:13px">On demand · No permission changes</span></div>
 <p id="wl-status" role="status" aria-live="polite">Refresh to load the current portal records. No data has been checked yet.</p>
+<div id="gc-panel" role="region" aria-labelledby="gc-title">
+ <h4 id="gc-title">Employee Access Governance Control Center</h4>
+ <p class="wl-caption">Executive review priorities from the same monitoring refresh. This center does not assign work, make decisions, certify compliance or change access.</p>
+ <p id="gc-status" role="status">Refresh monitoring to identify current record-level review priorities.</p>
+ <p id="gc-time" class="wl-caption"></p>
+ <div id="gc-dynamic" hidden>
+  <h5>Review priorities</h5>
+  <div id="gc-priorities"></div>
+  <p class="wl-caption">Counts are distinct status records within each category or request register, not distinct employees. No cross-register totals or employee risk scores are calculated.</p>
+ </div>
+ <h5>Review responsibilities</h5>
+ <dl class="gc-roles">
+  <div><dt>CEO / COO</dt><dd>Executive oversight and independent approval; no self-approval.</dd></div>
+  <div><dt>Authorized HR</dt><dd>Confirm employment and transition evidence through existing HR workflows; no implied workspace access authority.</dd></div>
+  <div><dt>Department leadership</dt><dd>Confirm assigned duties and workspace needs within authorized department scope.</dd></div>
+  <div><dt>System administrator</dt><dd>Verify technical evidence and managed-access provenance within existing authorization; no implied executive approval.</dd></div>
+ </dl>
+ <h5>Open existing review sections</h5>
+ <div class="gc-nav">
+  <button type="button" id="gc-go-lifecycle" disabled>Lifecycle records</button>
+  <button type="button" id="gc-go-approvals" disabled>Approval monitoring</button>
+  <button type="button" id="gc-go-compliance" disabled>Individual compliance review</button>
+  <button type="button" id="gc-go-transition" disabled>Transition planning</button>
+  <button type="button" id="gc-go-report" disabled>Governance report</button>
+ </div>
+ <p id="gc-readiness"><strong>Provisioning readiness:</strong> Not assessed. Native access, independent approvals and managed-access provenance require separate authorized verification. Automatic access changes are not performed here.</p>
+</div>
 <div id="wl-results" hidden>
-<h4 class="wl-section-title">Home Site lifecycle snapshot</h4>
+<h4 id="gc-target-lifecycle" tabindex="-1" class="wl-section-title">Home Site lifecycle snapshot</h4>
 <div class="wl-metrics">
 <div class="wl-metric" style="--wl-accent:#8056a0"><strong id="wl-total">—</strong><span>Lifecycle records reviewed</span></div>
 <div class="wl-metric" style="--wl-accent:#d6a72a"><strong id="wl-onboarding">—</strong><span>Awaiting onboarding checks</span></div>
@@ -276,7 +323,7 @@
 <p class="wl-caption" id="wl-snapshot"></p><p class="wl-caption">Portal records only. Counts represent lifecycle records, not necessarily distinct employees. A grant candidate is not a grant, recorded membership is not verified SharePoint access, and recorded revocation is not proof of native removal. Automatic writes remain disabled. Department, HR and Executive permissions are not evaluated here.</p>
 </div>
 <div id="wl-monitor-results" hidden>
- <h4 class="wl-section-title">Approval request monitoring</h4>
+ <h4 id="gc-target-approvals" tabindex="-1" class="wl-section-title">Approval request monitoring</h4>
  <p class="wl-caption">Counts are request records, including historical decisions, not current employee permissions. Each register is assessed independently.</p>
  <div class="wl-queue-grid">
   <article class="wl-queue"><h4>Paid employment</h4><p id="wl-paid-status" role="status"></p><dl id="wl-paid-counts"></dl></article>
@@ -285,7 +332,7 @@
  <p id="wl-monitor-time" class="wl-caption"></p>
  <div class="wl-native-summary"><strong>Native SharePoint access</strong><span>Not assessed by this snapshot</span><p>Individual verification remains a separate authorized check. This monitor makes no native access calls, does not measure permission discrepancies, and cannot establish compliance.</p></div>
  <div id="wc-panel" aria-labelledby="wc-title">
- <h4 id="wc-title" class="wl-section-title">Employee Access Compliance Review</h4>
+ <h4 id="wc-title" tabindex="-1" class="wl-section-title">Employee Access Compliance Review</h4>
  <p class="wl-caption">Review follow-up indicators from portal records. No compliance certification, native permissions inspection, or automated corrections.</p>
  <div id="wc-overview" class="wc-grid" aria-live="polite">
   <article class="wc-card"><h5>Employment, role &amp; identity</h5><strong id="wc-proof-count">—</strong><p>Lifecycle records needing paid approval, role or identity review, including no current paid approval.</p></article>
@@ -307,7 +354,7 @@
  <div class="wc-limits"><strong>Native and restricted workspaces: not assessed</strong><p>Home Site effective access, Executive Hub, HR, and Collective Action Group permissions require separate authorized evidence. No conclusion about unauthorized access, actual access levels, or legal compliance can be drawn from these records.</p></div>
 </div>
 <div id="wt-panel" aria-labelledby="wt-title">
- <h4 id="wt-title" class="wl-section-title">Employee Transition Management</h4>
+ <h4 id="wt-title" tabindex="-1" class="wl-section-title">Employee Transition Management</h4>
  <p class="wl-caption">Plan a proposed employment or assignment change. This is an unsaved review, not an HR record, approval request, or permission change.</p>
  <div class="wt-form">
   <label for="wt-basis">Planning basis<select id="wt-basis"><option value="scenario">Scenario only — no employee</option><option value="record" disabled>Use selected reviewed employee</option></select></label>
@@ -327,7 +374,7 @@
  <div class="wc-limits"><strong>Approval and access remain separate</strong><p>Use the authorized HR, onboarding and executive review workflows for any later decision. Do not infer Home Site or restricted workspace permissions, revoke access, or change licenses from this preview. No effective date, approval, or action is saved.</p></div>
 </div>
 <section id="wg-panel" aria-labelledby="wg-title" hidden>
- <h4 id="wg-title" class="wl-section-title">Employee Access Governance Reporting</h4>
+ <h4 id="wg-title" tabindex="-1" class="wl-section-title">Employee Access Governance Reporting</h4>
  <p class="wl-caption">Executive summary of the current portal monitoring refresh. Counts refer to records, not distinct employees. Sources are separate observations; no organization-wide effective-access or compliance determination is made.</p>
  <div class="wg-summary">
   <p id="wg-report-status" role="status"></p>
@@ -782,6 +829,7 @@ const wlKeys=wlGroups.flatMap(g=>g.entries.map(e=>e[0]));
 let wlAllowed=false,wlEpoch=0;
 const wlMonitor=document.getElementById('wl-monitor-results');
 function wlClear(){
+ gcClear();
  wgClear();
  wcReset();
  wlMonitor.hidden=true;
@@ -879,7 +927,7 @@ wlRefresh.addEventListener('click',async()=>{
   wlRenderQueue('paid',paid);wlRenderQueue('scope',scope);
   document.getElementById('wl-monitor-time').textContent='Retrieved '+new Date().toLocaleString()+' · Registers are separate observations, not a synchronized audit.';
   wlMonitor.hidden=false;
-  if(wgActorMatches(reportActor,signedInUser?.id))wgRender(wgModel(p,paid,scope,new Date()));
+  if(wgActorMatches(reportActor,signedInUser?.id)){const at=new Date();wgRender(wgModel(p,paid,scope,at));gcRender(gcModel(p,paid,scope,at),epoch,reportActor);}
   const available=[p,paid,scope].filter(Boolean).length;
   wlStatus.textContent=available===3?'Monitoring refreshed from portal records. Native access remains unassessed.':available?'Partial monitoring snapshot: '+available+' of 3 sources verified. Missing sources are not counted as zero.':'No verified monitoring sources returned. No counts are available.';
   if(!p)wlStatus.textContent+=' Home Site lifecycle snapshot unavailable.';
@@ -1128,6 +1176,54 @@ function wgRender(model){
  for(const line of model.actions){const li=document.createElement('li');li.textContent=line;wgEl('wg-actions').append(li);}
  wgEl('wg-panel').hidden=false;
 }
+
+// Step 5A: executive advisory control center; no new calls, assignments or persisted workflow state.
+const gcEl=id=>document.getElementById(id);
+const gcDestinations=Object.freeze({lifecycle:['wl-results','gc-target-lifecycle'],approvals:['wl-monitor-results','gc-target-approvals'],compliance:['wc-panel','wc-title'],transition:['wt-panel','wt-title'],report:['wg-panel','wg-title']});
+let gcContext=null;
+function gcClear(){
+ gcContext=null;gcEl('gc-dynamic').hidden=true;gcEl('gc-priorities').replaceChildren();gcEl('gc-time').textContent='';
+ gcEl('gc-status').textContent='Refresh monitoring to identify current record-level review priorities.';
+ for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).disabled=true;
+}
+function gcModel(p,paid,scope,at){
+ const available=[p,paid,scope].filter(Boolean).length,items=[];
+ const sum=keys=>p?keys.reduce((n,k)=>n+p.counts[k],0):null;
+ const issue=(label,n,desc,first=false)=>{if(n===null)items.push({label,level:'not assessed',value:'Source unavailable',desc:'Refresh monitoring to verify this source.'});else if(n>0)items.push({label,level:first?'review first':'follow-up',value:String(n)+' record(s)',desc});};
+ if(available!==3)items.push({label:'Source coverage',level:'review first',value:available+' of 3 available',desc:'Resolve unavailable or incomplete sources before treating the snapshot as complete.'});
+ // Categories are disjoint within the Home Site lifecycle source; approval registers are independent.
+ issue('Uncertain writes or revocation follow-up',sum(['pending_write_review','pending_revocation_review','removal_provenance_required']), 'Review uncertain writes, pending revocation or managed ownership evidence before any later decision. No native change is inferred.',true);
+ issue('Other access-change reconciliation',sum(['manual_review','eligibility_changed_review']),'Reconcile manual review and eligibility changes in the established executive workflow.');
+ issue('Employment, role and identity evidence',sum(wcGroups.proof),'Confirm current employment approval, role and identity evidence.');
+ issue('Native membership / grant candidate evidence',sum(['grant_candidate_check_native','recorded_managed_check_native','recorded_revoked']),'Obtain separate authorized native evidence for candidate, membership or recorded revocation status.');
+ issue('Paid employment requests',paid?paid.counts.pending:null,'Independent executive review of pending paid-employment request records.');
+ issue('Department workspace requests',scope?scope.counts.pending:null,'Independent executive review of pending workspace request records.');
+ const positive=items.some(x=>x.level!=='not assessed');
+ if(available===3&&!positive)items.push({label:'No listed record-level priorities returned',level:'not assessed',value:'No listed indicators',desc:'Not an all-clear. Actual employee access and full directory coverage remain unverified.'});
+ items.push({label:'Separate native and restricted verification',level:'not assessed',value:'Not assessed',desc:'Review Home Site, departmental workspaces, Executive Hub, HR and Collective Action Group access separately; this snapshot does not establish effective access.'});
+ return {status:available===3?'3 of 3 sources available — advisory review priorities':available+' of 3 sources available — review coverage first',
+ time:'Review snapshot retrieved '+at.toLocaleString()+' · Separate source observations; not saved.',
+ items};
+}
+function gcRender(model,epoch,actor){
+ gcClear();
+ if(!wlActive(epoch)||!wgActorMatches(actor,signedInUser?.id)||wlMonitor.hidden)return;
+ gcContext={epoch,actor};
+ gcEl('gc-status').textContent=model.status;gcEl('gc-time').textContent=model.time;
+ for(const item of model.items){
+  const article=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),value=document.createElement('p'),desc=document.createElement('p');
+  article.className='gc-item';article.dataset.level=item.level;head.className='gc-item-head';title.textContent=item.label;badge.textContent=item.level==='review first'?'Review first':item.level==='follow-up'?'Follow-up':'Not assessed';value.textContent=item.value;desc.textContent=item.desc;
+  head.append(title,badge);article.append(head,value,desc);gcEl('gc-priorities').append(article);
+ }
+ gcEl('gc-dynamic').hidden=false;
+ for(const [key,[container]] of Object.entries(gcDestinations))gcEl('gc-go-'+key).disabled=gcEl(container).hidden;
+}
+function gcNavigate(key){
+ if(!gcContext||!wlActive(gcContext.epoch)||!wgActorMatches(gcContext.actor,signedInUser?.id)||wlMonitor.hidden||!Object.hasOwn(gcDestinations,key))return;
+ const [container,target]=gcDestinations[key];if(gcEl(container).hidden||gcEl('gc-go-'+key).disabled)return;
+ const heading=gcEl(target);heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});
+}
+for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).addEventListener('click',()=>gcNavigate(key));
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
