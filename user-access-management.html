@@ -123,6 +123,25 @@
 #workplace-lifecycle-panel .gc-nav button{background:#f1e7f7;color:#482166;border:1px solid #e4d8ee;max-width:100%;white-space:normal;font-size:13px}
 #workplace-lifecycle-panel .gc-nav button:disabled{opacity:.55;cursor:not-allowed}
 #workplace-lifecycle-panel #gc-readiness{font-size:13px;line-height:1.5;color:#482166;background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:12px}
+#workplace-lifecycle-panel #gr-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0}
+#workplace-lifecycle-panel #gr-panel h4{font-size:15px;margin:0;color:#482166}
+#workplace-lifecycle-panel #gr-panel .gr-grid{display:grid;gap:8px;margin-top:10px}
+#workplace-lifecycle-panel .gr-gate{border:1px solid #e5dce9;border-radius:8px;padding:11px;min-width:0;overflow-wrap:anywhere;background:#fff}
+#workplace-lifecycle-panel .gr-gate-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:#482166}
+#workplace-lifecycle-panel .gr-gate-head span{font-weight:650;color:#655a6b;font-size:12px}
+#workplace-lifecycle-panel .gr-gate[data-level="follow-up"] .gr-gate-head span{color:#885217}
+#workplace-lifecycle-panel .gr-gate[data-level="available"] .gr-gate-head span{color:#38624b}
+#workplace-lifecycle-panel .gr-gate p{font-size:13px;line-height:1.45;margin:5px 0;color:#655a6b}
+#workplace-lifecycle-panel .gr-gate dl{margin:8px 0 0;font-size:13px}
+#workplace-lifecycle-panel .gr-gate dl>div{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px solid #eee7f1}
+#workplace-lifecycle-panel .gr-gate dt{font-weight:650;color:#482166}
+#workplace-lifecycle-panel .gr-gate dd{margin:0;color:#302039;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#workplace-lifecycle-panel .gr-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel .gr-paths article{background:#f8f5fa;border-radius:8px;padding:10px;font-size:13px;min-width:0}
+#workplace-lifecycle-panel .gr-paths h5{margin:0 0 6px}
+#workplace-lifecycle-panel .gr-paths ul{padding-left:18px;margin:0;line-height:1.5}
+#workplace-lifecycle-panel .gr-paths li+li{margin-top:6px}
+@media(max-width:650px){#workplace-lifecycle-panel .gr-paths,#workplace-lifecycle-panel .gr-gate dl>div{grid-template-columns:1fr}#workplace-lifecycle-panel .gr-gate dl>div{gap:3px}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -305,7 +324,19 @@
   <button type="button" id="gc-go-transition" disabled>Transition planning</button>
   <button type="button" id="gc-go-report" disabled>Governance report</button>
  </div>
- <p id="gc-readiness"><strong>Provisioning readiness:</strong> Not assessed. Native access, independent approvals and managed-access provenance require separate authorized verification. Automatic access changes are not performed here.</p>
+ <section id="gr-panel" aria-labelledby="gr-title">
+ <h4 id="gr-title">Employee Access Provisioning Readiness Assessment</h4>
+ <p class="wl-caption">Read-only evidence checks for a possible future controlled provisioning pilot. The assessment never authorizes, executes or schedules a grant or removal.</p>
+ <p id="gc-readiness" role="status"><strong>Provisioning readiness:</strong> Not assessed — refresh monitoring. Automatic provisioning remains outside this assessment.</p>
+ <p id="gr-time" class="wl-caption"></p>
+ <div id="gr-gates" class="gr-grid" hidden></div>
+ <h5>Required evidence for any future access action</h5>
+ <div class="gr-paths">
+  <article><h5>Grant or restore</h5><ul><li>Confirm exact employee identity, current paid-employment proof and approved role or workspace scope.</li><li>Obtain independent executive approval and check the exact target's existing native access, including inherited access.</li><li>Use an approved limited pilot and verify the outcome separately; never infer access from a recorded grant.</li></ul></article>
+  <article><h5>Revoke or remove</h5><ul><li>Confirm the exact independently authorized change and current effective access.</li><li>Prove MQA+ managed-access ownership; do not remove unrelated direct, inherited or retained-role access.</li><li>Require an approved manual intervention, rollback and post-action verification plan before any pilot.</li></ul></article>
+ </div>
+ <p class="wl-caption">No readiness score, employee eligibility decision, permission change, or completed pilot is produced. Native and restricted-workspace evidence, operational safeguards and any later activation require separate authorization.</p>
+</section>
 </div>
 <div id="wl-results" hidden>
 <h4 id="gc-target-lifecycle" tabindex="-1" class="wl-section-title">Home Site lifecycle snapshot</h4>
@@ -927,7 +958,7 @@ wlRefresh.addEventListener('click',async()=>{
   wlRenderQueue('paid',paid);wlRenderQueue('scope',scope);
   document.getElementById('wl-monitor-time').textContent='Retrieved '+new Date().toLocaleString()+' · Registers are separate observations, not a synchronized audit.';
   wlMonitor.hidden=false;
-  if(wgActorMatches(reportActor,signedInUser?.id)){const at=new Date();wgRender(wgModel(p,paid,scope,at));gcRender(gcModel(p,paid,scope,at),epoch,reportActor);}
+  if(wgActorMatches(reportActor,signedInUser?.id)){const at=new Date();wgRender(wgModel(p,paid,scope,at));gcRender(gcModel(p,paid,scope,at),epoch,reportActor);grRender(grModel(p,paid,scope,at),epoch,reportActor);}
   const available=[p,paid,scope].filter(Boolean).length;
   wlStatus.textContent=available===3?'Monitoring refreshed from portal records. Native access remains unassessed.':available?'Partial monitoring snapshot: '+available+' of 3 sources verified. Missing sources are not counted as zero.':'No verified monitoring sources returned. No counts are available.';
   if(!p)wlStatus.textContent+=' Home Site lifecycle snapshot unavailable.';
@@ -1182,6 +1213,7 @@ const gcEl=id=>document.getElementById(id);
 const gcDestinations=Object.freeze({lifecycle:['wl-results','gc-target-lifecycle'],approvals:['wl-monitor-results','gc-target-approvals'],compliance:['wc-panel','wc-title'],transition:['wt-panel','wt-title'],report:['wg-panel','wg-title']});
 let gcContext=null;
 function gcClear(){
+ grClear();
  gcContext=null;gcEl('gc-dynamic').hidden=true;gcEl('gc-priorities').replaceChildren();gcEl('gc-time').textContent='';
  gcEl('gc-status').textContent='Refresh monitoring to identify current record-level review priorities.';
  for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).disabled=true;
@@ -1224,6 +1256,66 @@ function gcNavigate(key){
  const heading=gcEl(target);heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});
 }
 for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).addEventListener('click',()=>gcNavigate(key));
+
+// Step 5B: evidence readiness only; no authorization, provisioning, or persisted assessment.
+const grEl=id=>document.getElementById(id);
+function grClear(){
+ grEl('gr-gates').hidden=true;grEl('gr-gates').replaceChildren();grEl('gr-time').textContent='';
+ grEl('gc-readiness').textContent='Provisioning readiness: Not assessed — refresh monitoring. Automatic provisioning remains outside this assessment.';
+}
+function grModel(p,paid,scope,at){
+ const available=[p,paid,scope].filter(Boolean).length, gates=[];
+ const n=k=>p?p.counts[k]:null;
+ const sum=keys=>p?keys.reduce((a,k)=>a+p.counts[k],0):null;
+ const fmt=v=>v===null?'Unavailable — not counted':String(v);
+ const state=(values)=>values.some(x=>x!==null&&x>0)?'follow-up':values.some(x=>x===null)?'unavailable':'not established';
+ const add=(label,level,rows,required)=>gates.push({label,level,rows,required});
+ add('Monitoring source coverage',available===3?'available':'unavailable',[
+ ['Home Site lifecycle',p?'Verified returned snapshot':'Unavailable'],
+ ['Paid employment requests',paid?'Complete returned register':'Unavailable'],
+ ['Department workspace requests',scope?'Complete returned register':'Unavailable']
+ ],'Source availability is not employee eligibility, approval or native access verification.');
+ const proof=sum(wcGroups.proof);
+ add('Employment, role and Microsoft identity evidence',state([proof]),[
+ ['Returned lifecycle records',fmt(p?p.total:null)],['Recorded proof / role follow-up',fmt(proof)]
+ ],'Confirm current proof and the exact approved assignment for the individual in the existing review workflow. Zero records or zero indicators do not establish eligibility.');
+ const pendingPaid=paid?paid.counts.pending:null,pendingScope=scope?scope.counts.pending:null;
+ add('Independent executive approval',state([pendingPaid,pendingScope]),[
+ ['Pending paid employment request records',fmt(pendingPaid)],['Pending department workspace request records',fmt(pendingScope)]
+ ],'Verify the exact subject, action and approved scope through independent review. Historical approvals and zero pending requests do not establish authorization.');
+ const native=[n('grant_candidate_check_native'),n('recorded_managed_check_native'),n('recorded_revoked')];
+ add('Native SharePoint access evidence',state(native),[
+ ['Grant candidate — native check required',fmt(native[0])],['Recorded managed membership — not native proof',fmt(native[1])],['Recorded revocations — removal not verified',fmt(native[2])]
+ ],'Obtain separate authorized effective-access evidence for the exact Microsoft identity and target. This assessment does not call SharePoint or infer actual membership.');
+ const ownership=[n('pending_revocation_review'),n('removal_provenance_required')];
+ add('Managed-access ownership and revocation evidence',state(ownership),[
+ ['Pending revocation review',fmt(ownership[0])],['Approved revocation — managed ownership evidence required',fmt(ownership[1])]
+ ],'Prove the managed membership or permission relationship and preserve unrelated or retained access. The record counts do not establish ownership or authority to remove.');
+ const reconcile=[n('pending_write_review'),n('manual_review'),n('eligibility_changed_review')];
+ add('Manual intervention, reconciliation and rollback',state(reconcile),[
+ ['Uncertain or pending write — verify',fmt(reconcile[0])],['Manual reconciliation required',fmt(reconcile[1])],['Eligibility changed — review',fmt(reconcile[2])],['Approved pilot, rollback and recovery evidence','Not assessed']
+ ],'Require separately approved limited scope, stop conditions, manual intervention, recovery and post-action verification. Do not retry an uncertain write from this dashboard.');
+ add('Restricted workspace authorization','not established',[
+ ['Executive Hub, HR, Collective Action Group','Not assessed'],['Departmental effective access','Not assessed']
+ ],'Verify restricted-workspace rules, least-privilege authorization, and native effective access separately. No automatic assignment is enabled by this assessment.');
+ const attention=gates.some(g=>g.level==='follow-up');
+ return {status:available!==3?'Provisioning readiness: Not established — incomplete source coverage.':attention?'Provisioning readiness: Not established — recorded follow-up required.':'Provisioning readiness: Not established — no listed indicators is not proof of readiness.',
+ time:'Retrieved '+at.toLocaleString()+' · '+available+' of 3 monitor sources available · Separate observations; assessment not saved.',gates};
+}
+function grRender(model,epoch,actor){
+ grClear();
+ if(!wlActive(epoch)||!wgActorMatches(actor,signedInUser?.id)||wlMonitor.hidden||!gcContext||gcContext.epoch!==epoch||gcContext.actor!==actor)return;
+ grEl('gc-readiness').textContent=model.status+' No provisioning is performed.';
+ grEl('gr-time').textContent=model.time;
+ const levels={available:'Source coverage available','follow-up':'Recorded follow-up required',unavailable:'Source unavailable','not established':'Evidence not established'};
+ for(const gate of model.gates){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),rows=document.createElement('dl'),desc=document.createElement('p');
+  card.className='gr-gate';card.dataset.level=gate.level;head.className='gr-gate-head';title.textContent=gate.label;badge.textContent=levels[gate.level];head.append(title,badge);
+  for(const [label,value] of gate.rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;row.append(dt,dd);rows.append(row);}
+  desc.textContent=gate.required;card.append(head,rows,desc);grEl('gr-gates').append(card);
+ }
+ grEl('gr-gates').hidden=false;
+}
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
