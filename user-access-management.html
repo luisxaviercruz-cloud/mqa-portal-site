@@ -142,6 +142,22 @@
 #workplace-lifecycle-panel .gr-paths ul{padding-left:18px;margin:0;line-height:1.5}
 #workplace-lifecycle-panel .gr-paths li+li{margin-top:6px}
 @media(max-width:650px){#workplace-lifecycle-panel .gr-paths,#workplace-lifecycle-panel .gr-gate dl>div{grid-template-columns:1fr}#workplace-lifecycle-panel .gr-gate dl>div{gap:3px}}
+
+#workplace-lifecycle-panel #gs-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0}
+#workplace-lifecycle-panel #gs-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0}
+#workplace-lifecycle-panel #gs-controls label{display:block;font-size:13px;font-weight:650;min-width:0;color:#482166}
+#workplace-lifecycle-panel #gs-controls select{width:100%;max-width:100%;min-width:0;margin-top:5px}
+#workplace-lifecycle-panel #gs-run{white-space:normal;max-width:100%}
+#workplace-lifecycle-panel #gs-run:disabled{opacity:.55;cursor:not-allowed}
+#workplace-lifecycle-panel #gs-live,#workplace-lifecycle-panel #gs-status{font-size:13px;line-height:1.5;background:#faf7ef;border-radius:7px;padding:10px;color:#482166}
+#workplace-lifecycle-panel #gs-result{min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #gs-checks{display:grid;gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #gs-checks .gr-gate[data-level="blocked"]{border-left:4px solid #ac554e}
+#workplace-lifecycle-panel #gs-checks .gr-gate[data-level="blocked"] .gr-gate-head span{color:#923c36}
+#workplace-lifecycle-panel #gs-checks .gr-gate[data-level="hypothetical"] .gr-gate-head span{color:#38624b}
+#workplace-lifecycle-panel #gs-plan{padding-left:20px;font-size:13px;line-height:1.5;color:#655a6b}
+#workplace-lifecycle-panel #gs-plan li+li{margin-top:6px}
+@media(max-width:650px){#workplace-lifecycle-panel #gs-controls{grid-template-columns:1fr}#workplace-lifecycle-panel #gs-run{width:100%}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -336,6 +352,24 @@
   <article><h5>Revoke or remove</h5><ul><li>Confirm the exact independently authorized change and current effective access.</li><li>Prove MQA+ managed-access ownership; do not remove unrelated direct, inherited or retained-role access.</li><li>Require an approved manual intervention, rollback and post-action verification plan before any pilot.</li></ul></article>
  </div>
  <p class="wl-caption">No readiness score, employee eligibility decision, permission change, or completed pilot is produced. Native and restricted-workspace evidence, operational safeguards and any later activation require separate authorization.</p>
+</section>
+<section id="gs-panel" aria-labelledby="gs-title">
+ <h4 id="gs-title">Controlled Employee Access Provisioning Simulation</h4>
+ <p class="wl-caption">Practice a possible future access action using fictional cases only. All case evidence is hypothetical; no real employee, permission, request, group, license or account is changed or assessed here.</p>
+ <p id="gs-live" role="status">Refresh monitoring to open the executive simulation. Live readiness is not established.</p>
+ <div id="gs-controls" hidden>
+  <label for="gs-case">Fictional scenario<select id="gs-case" disabled><option value="">Choose a fictional scenario</option></select></label>
+  <button type="button" id="gs-run" disabled>Run read-only simulation</button>
+ </div>
+ <p id="gs-status" role="status">No simulation run. Automatic provisioning remains disabled.</p>
+ <div id="gs-result" hidden>
+  <h5 id="gs-case-title"></h5>
+  <p id="gs-scope" class="wl-caption"></p>
+  <div id="gs-checks"></div>
+  <h5>Hypothetical review and recovery plan</h5>
+  <ol id="gs-plan"></ol>
+  <p class="wl-caption">This is not an authorization, real pilot, native access check, execution plan, or completed rollback. Separate current individual evidence and approval are mandatory for any future action. Results are not saved.</p>
+ </div>
 </section>
 </div>
 <div id="wl-results" hidden>
@@ -1260,6 +1294,7 @@ for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).addEventListener
 // Step 5B: evidence readiness only; no authorization, provisioning, or persisted assessment.
 const grEl=id=>document.getElementById(id);
 function grClear(){
+ gsClear();
  grEl('gr-gates').hidden=true;grEl('gr-gates').replaceChildren();grEl('gr-time').textContent='';
  grEl('gc-readiness').textContent='Provisioning readiness: Not assessed — refresh monitoring. Automatic provisioning remains outside this assessment.';
 }
@@ -1315,7 +1350,94 @@ function grRender(model,epoch,actor){
   desc.textContent=gate.required;card.append(head,rows,desc);grEl('gr-gates').append(card);
  }
  grEl('gr-gates').hidden=false;
+ gsOpen(model,epoch,actor);
 }
+// Step 5C: synthetic scenario rehearsal only. No API, storage, request, or permission writes.
+const gsEl=id=>document.getElementById(id);
+const gsSelect=gsEl('gs-case'),gsRun=gsEl('gs-run');
+let gsContext=null;
+const gsDefault=Object.freeze({action:'grant',target:'home',department:'community_programs',identity:true,employment:true,assignment:true,approval:'independent',native:'absent',ownership:'not-applicable',retained:false,uncertain:false,rollback:true});
+const gsCases=Object.freeze(Object.fromEntries([
+ ['home-grant','Home Site — fictional grant candidate',{}],
+ ['home-existing','Home Site — existing effective access',{native:'present'}],
+ ['home-proof','Home Site — missing employment / identity evidence',{identity:false,employment:false}],
+ ['home-unpaid','Home Site — unpaid or nonemployee role',{employment:false}],
+ ['home-role','Home Site — approved role missing',{assignment:false}],
+ ['home-approval','Home Site — independent approval missing',{approval:'missing'}],
+ ['home-self','Home Site — self-approval conflict',{approval:'self'}],
+ ['home-unknown','Home Site — native evidence unavailable',{native:'unknown'}],
+ ['home-return','Home Site — return to work / restore',{action:'restore'}],
+ ['department-match','Department — eligible Wellness & Fitness scope',{target:'wellness'}],
+ ['department-sponsor','Department — eligible Sponsorship scope',{target:'sponsorship',department:'events_development'}],
+ ['department-pride','Department — eligible Latin Pride Project scope',{target:'latin-pride',department:'events_development'}],
+ ['department-volunteers','Department — eligible Volunteers Journey Hub scope',{target:'volunteers',department:'volunteer_services_engagement'}],
+ ['department-support','Department — eligible Volunteer Support scope',{target:'volunteer-support',department:'volunteer_services_engagement'}],
+ ['department-mismatch','Department — scope does not match assigned department',{target:'sponsorship'}],
+ ['department-unmapped','Housing & Support — no mapped workspace',{target:'unmapped',department:'housing_support_services'}],
+ ['executive','Restricted — Executive Hub',{target:'executive'}],
+ ['hr','Restricted — HR workspace',{target:'hr'}],
+ ['coalition','Restricted — Collective Action Group',{target:'coalition'}],
+ ['revoke-managed','Home Site — managed revocation candidate',{action:'revoke',native:'present',ownership:'verified'}],
+ ['revoke-unowned','Home Site — ownership unverified',{action:'revoke',native:'present',ownership:'unknown'}],
+ ['revoke-retained','Home Site — retained or inherited access conflict',{action:'revoke',native:'present',ownership:'verified',retained:true}],
+ ['revoke-absent','Home Site — access already absent',{action:'revoke',native:'absent',ownership:'verified'}],
+ ['uncertain-write','Home Site — earlier action uncertain',{uncertain:true}],
+ ['rollback-gap','Home Site — rollback evidence missing',{rollback:false}]
+].map(([id,label,overrides])=>[id,Object.freeze({...gsDefault,...overrides,label})])));
+function gsModel(id){
+ if(typeof id!=='string'||!Object.hasOwn(gsCases,id))return null;
+ const c=gsCases[id],revoke=c.action==='revoke',restricted=Object.hasOwn({executive:true,hr:true,coalition:true},c.target),department=Object.hasOwn(saCatalog,c.target),home=c.target==='home';
+ const target=home?'SharePoint Home Site (basic read)':department?saCatalog[c.target].label:({executive:'Executive Hub',hr:'HR workspace',coalition:'Collective Action Group',unmapped:'No mapped workspace'})[c.target];
+ const scopeOk=home||department&&saCatalog[c.target].department===c.department;
+ const checks=[];
+ const add=(label,ok,detail,na=false)=>checks.push({label,level:na?'not applicable':ok?'hypothetical':'blocked',detail});
+ add('Employment, role and identity',c.identity&&c.employment&&c.assignment,c.identity&&c.employment&&c.assignment?'Assume exact fictional identity, '+(revoke?'current transition evidence':'current paid employment')+' and role evidence are confirmed.':'Missing fictional identity, employment or assignment proof. Stop for independent review.');
+ add('Independent executive approval',c.approval==='independent',c.approval==='independent'?'Assume separate executive approval for this exact fictional subject, action and target.':'Approval is missing or conflicts with independent review. Do not self-approve.');
+ add('Workspace scope and restricted access',scopeOk,restricted?'Restricted workspace is excluded from this simulation; separate authorization and verification are required.':scopeOk?home?'Basic Home Site read only; does not imply department or restricted access.':'Assume a matching approved department assignment and a separate exact workspace decision.':'No eligible matching workspace under the approved department mapping.');
+ add('Native effective access evidence',c.native==='present'||c.native==='absent',c.native==='unknown'?'Effective access is unknown. Do not infer from portal records.':c.native==='present'?'Assume existing effective access has been observed, including direct and inherited paths.':'Assume effective access is absent after checking direct and inherited paths.');
+ add('Managed ownership and retained access',revoke?c.ownership==='verified'&&!c.retained:true,revoke?c.ownership!=='verified'?'Managed provenance is unknown. Never remove unrelated access.':c.retained?'Retained or inherited access may be affected. Stop; preserve access justified by other roles.':'Assume exact managed ownership and absence of conflicting retained access.':'No removal simulated; verify existing paths and avoid duplicate grants.',!revoke);
+ add('Manual reconciliation and recovery',!c.uncertain&&c.rollback,c.uncertain?'An earlier action is uncertain. Reconcile current state; never retry blindly.':!c.rollback?'Approved manual intervention, recovery and post-action evidence are missing. Stop.':'Assume an independently reviewed bounded pilot, recovery and post-action verification plan exists.');
+ const blocked=checks.some(g=>g.level==='blocked'),noop=!blocked&&(revoke?c.native==='absent':c.native==='present');
+ const outcome=blocked?'Blocked in fictional case — review required':noop?'No change indicated in fictional case':'Hypothetical candidate only — no authorization';
+ const plan=blocked?['Stop the hypothetical action; resolve every blocked check in the existing authorized workflow.','Reconcile any uncertainty before considering later action. Preserve all unrelated, inherited and retained-role access.','Reassess independently; the simulation cannot certify recovery or approve a real pilot.']:noop?['Do not introduce a duplicate grant or remove an already absent relationship.','Reconcile the observed fictional state with approved records and review any discrepancy.','Independent verification remains required; no rollback or permission change is performed.']:['Confirm current individual evidence and separately approve any later bounded pilot for the exact target.','Before any future action, independently review the baseline, managed ownership, recovery method and stop conditions.','If a future authorized action is uncertain, stop and reconcile; do not retry blindly. Verify effective access and recovery independently.'];
+ return {label:c.label,scope:'Fictional action: '+c.action+' · '+target,outcome,checks:[...checks,{label:'Executive readiness for real provisioning',level:'not established',detail:'Never established by a fictional rehearsal. A separately authorized pilot and current individual evidence are required.'}],plan};
+}
+function gsClearResult(){
+ gsEl('gs-result').hidden=true;for(const id of ['gs-checks','gs-plan'])gsEl(id).replaceChildren();
+ for(const id of ['gs-case-title','gs-scope'])gsEl(id).textContent='';
+ gsEl('gs-status').textContent='No simulation run. Automatic provisioning remains disabled.';
+}
+function gsClear(){
+ gsContext=null;gsClearResult();gsSelect.value='';gsSelect.disabled=true;gsRun.disabled=true;gsEl('gs-controls').hidden=true;
+ gsEl('gs-live').textContent='Refresh monitoring to open the executive simulation. Live readiness is not established.';
+}
+function gsActive(){
+ return !!gsContext&&!!gcContext&&gsContext.epoch===gcContext.epoch&&gsContext.actor===gcContext.actor&&wlActive(gsContext.epoch)&&wgActorMatches(gsContext.actor,signedInUser?.id)&&!wlMonitor.hidden&&!grEl('gr-gates').hidden;
+}
+function gsOpen(model,epoch,actor){
+ gsClear();
+ if(!gcContext||gcContext.epoch!==epoch||gcContext.actor!==actor||!wlActive(epoch)||!wgActorMatches(actor,signedInUser?.id)||wlMonitor.hidden||grEl('gr-gates').hidden)return;
+ gsContext={epoch,actor};
+ const coverage=model.gates[0].level==='available'?'All three monitoring sources returned.':'Monitoring coverage is incomplete.';
+ gsEl('gs-live').textContent=coverage+' Live readiness remains not established. The case below is fictional and independent of the monitoring records.';
+ gsEl('gs-controls').hidden=false;gsSelect.disabled=false;
+}
+function gsRender(model){
+ gsClearResult();if(!gsActive()||!model)return;
+ gsEl('gs-status').textContent=model.outcome+'. No action performed.';
+ gsEl('gs-case-title').textContent=model.label;gsEl('gs-scope').textContent=model.scope;
+ const labels={hypothetical:'Assumed in fictional case',blocked:'Blocked in fictional case','not applicable':'Not applicable','not established':'Not established'};
+ for(const g of model.checks){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('p');
+  card.className='gr-gate';card.dataset.level=g.level;head.className='gr-gate-head';title.textContent=g.label;badge.textContent=labels[g.level];desc.textContent=g.detail;head.append(title,badge);card.append(head,desc);gsEl('gs-checks').append(card);
+ }
+ for(const text of model.plan){const li=document.createElement('li');li.textContent=text;gsEl('gs-plan').append(li);}
+ gsEl('gs-result').hidden=false;
+}
+for(const [id,c] of Object.entries(gsCases)){const opt=document.createElement('option');opt.value=id;opt.textContent=c.label;gsSelect.append(opt);}
+gsSelect.addEventListener('change',()=>{gsClearResult();if(!gsActive()){gsClear();return;}gsRun.disabled=!Object.hasOwn(gsCases,gsSelect.value);});
+gsRun.addEventListener('click',()=>{if(!gsActive()){gsClear();return;}if(gsRun.disabled)return;gsRender(gsModel(gsSelect.value));});
+
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
