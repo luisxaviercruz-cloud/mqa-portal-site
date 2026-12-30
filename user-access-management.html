@@ -193,6 +193,16 @@
 #workplace-lifecycle-panel #ev-panel .gr-gate[data-level="observed"]{border-left:4px solid #788b9a}
 #workplace-lifecycle-panel #ev-panel .gr-gate dl>div{grid-template-columns:1fr;gap:3px}
 @media(max-width:650px){#workplace-lifecycle-panel #ev-grid{grid-template-columns:1fr}}
+
+#workplace-lifecycle-panel #ed-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #ed-status{background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:11px;color:#482166;font-size:13px;line-height:1.5;font-weight:650}
+#workplace-lifecycle-panel #ed-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #ed-panel .gr-gate[data-level="follow-up"]{border-left:4px solid #ba7432}
+#workplace-lifecycle-panel #ed-panel .gr-gate[data-level="observed"]{border-left:4px solid #788b9a}
+#workplace-lifecycle-panel #ed-next{padding-left:20px;font-size:13px;line-height:1.5;color:#655a6b}
+#workplace-lifecycle-panel #ed-next li+li{margin-top:6px}
+#workplace-lifecycle-panel #ed-scope{background:#f8f5fa;border-radius:8px;padding:11px;color:#482166;font-size:13px;line-height:1.5}
+@media(max-width:650px){#workplace-lifecycle-panel #ed-summary{grid-template-columns:1fr}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -468,6 +478,18 @@
   <ul><li>Exact subject and verified Microsoft identity; specific existing Home Site target and basic-read managed relationship; grant, restore or revoke action and business purpose.</li><li>Separate authorized executive decision reference, independent of requester and subject; decision scope, date, validity window and any conditions. Historical paid or department approvals are not a pilot decision.</li><li>Authorized operator and independent verifier; pre-action baseline, recovery authorization, stop conditions and expected outcome. Any later activation must be separately authorized.</li></ul>
  </div>
  <p class="wl-caption">No pilot readiness score, completed evidence packet, approval or permission change is produced. A portal flag or a positive native web observation cannot substitute for independent authorization, managed provenance, restricted-scope verification or recovery evidence.</p>
+</section>
+<section id="ed-panel" aria-labelledby="ed-title">
+ <h4 id="ed-title">Executive Pilot Decision Review</h4>
+ <p class="wl-caption">Advisory executive briefing of the monitoring context and any currently reviewed individual evidence. No decision, approval, eligibility certification, pilot assignment or activation is recorded or executed.</p>
+ <p id="ed-status" role="status">Executive pilot review: Further evidence required — refresh monitoring. Pilot authorization is not established; no decision recorded here.</p>
+ <p id="ed-basis" class="wl-caption"></p>
+ <div id="ed-scope"><strong>Proposed boundary only:</strong> one individually verified employee, one existing Home Site basic-read relationship, one separately authorized action. No actual subject, action or scope approved here. Department and restricted workspaces, accounts, licenses, bulk changes and API permission expansion remain excluded.</div>
+ <h5>Executive evidence summary</h5>
+ <div id="ed-summary"></div>
+ <h5>Recommended follow-up before any executive decision</h5>
+ <ol id="ed-next"></ol>
+ <p class="wl-caption">No readiness score or approval outcome is produced. A favorable fictional outcome, complete monitoring coverage, or verified portal and native web observations cannot substitute for independent pilot authorization, permission ownership, operational readiness and current evidence.</p>
 </section>
 </div>
 <div id="wl-results" hidden>
@@ -1546,6 +1568,7 @@ gsRun.addEventListener('click',()=>{if(!gsActive()){gsClear();return;}if(gsRun.d
 // No pilot identity, workflow, authority, activation, network or persistent state.
 const gpEl=id=>document.getElementById(id);
 function gpClear(){
+ edResetMonitoring();
  irGo.disabled=true;irClear();
  gpEl('gp-live').hidden=true;gpEl('gp-live-rows').replaceChildren();gpEl('gp-time').textContent='';
  gpEl('gp-status').textContent='Pilot authorization: Not established — refresh monitoring for the current evidence context. Provisioning remains disabled.';
@@ -1571,7 +1594,7 @@ function gpRender(model,epoch,actor){
  const report=gpModel(model);if(!report)return;
  gpEl('gp-status').textContent=report.status;gpEl('gp-time').textContent=report.time;
  for(const row of report.rows){const li=document.createElement('li');li.textContent=row;gpEl('gp-live-rows').append(li);}
- gpEl('gp-live').hidden=false;irGo.disabled=false;
+ gpEl('gp-live').hidden=false;irGo.disabled=false;edSetMonitoring(model,epoch,actor);
 }
 // Step 6A: individual pilot evidence review, using the existing validated compliance record.
 // Optional on-demand native check uses the existing GET-only individual endpoint and validator.
@@ -1711,6 +1734,7 @@ function evDraw(record,native){
  }
  evEl('ev-status').textContent=record?'Pilot authorization evidence: Not established — individual observations are not independent approval or complete pilot evidence. Provisioning remains disabled.':'Pilot authorization evidence: Not established — no individual record reviewed. Provisioning remains disabled.';
  evEl('ev-basis').textContent=record?(wcPeople.find(person=>person.id===evContext?.user)?.label||'Selected employee record')+' · Reviewed '+new Date(record.reviewedAt).toLocaleString()+' · Reference requirements only; nothing recorded or saved.':'Reference requirements only · No selected employee evidence.';
+ edRender(record,native);
 }
 function evClear(){
  evStopTimer();evContext=null;evRecord=null;evNative=null;evDraw(null,null);
@@ -1736,6 +1760,63 @@ function evObserve(ctx,state,observedAt=null){
   if(remaining>0)evTimer=setTimeout(()=>{evTimer=null;if(ctx===evContext&&irCurrent(ctx))evSync();else if(ctx===evContext)evClear();},remaining);
  }
 }
+
+// Step 6C: advisory executive summary of already validated monitoring and individual observations.
+// No decision records, approval controls, new requests, employee inputs, or persistence.
+const edEl=id=>document.getElementById(id);
+let edMonitoring=null;
+function edModel(m,record,native,now=Date.now()){
+ const coverage=m?m.coverage:'not assessed',follow=m?m.follow:[],missing=m?m.missing:[];
+ const individual=record?evModel(record,native,now):null;
+ const portal=individual?individual.slice(0,3):[],nativeCard=individual?individual[4]:null;
+ const gaps=portal.filter(x=>x.level!=='observed');
+ const rows=[
+  {label:'Organization monitoring',level:coverage==='available'&&!follow.length?'observed':m?'follow-up':'not assessed',status:!m?'Not assessed':coverage!=='available'?'Incomplete source coverage':follow.length?'Recorded follow-up required':'Sources available — record-level only',detail:!m?'Refresh existing monitoring; no individual conclusion can be made.':(coverage==='available'?'All three monitoring sources returned.':'Unavailable sources are not counted as zero.')+(follow.length?' Recorded follow-up categories: '+follow.join('; ')+'.':' No listed follow-up categories returned; this is not an all-clear.')+(missing.length?' Unavailable evidence categories: '+missing.join('; ')+'.':'')},
+  {label:'Individual portal evidence',level:!record?'not assessed':gaps.length?'follow-up':'observed',status:!record?'No individual reviewed':gaps.length?'Evidence follow-up required':'Portal observations returned — not certified',detail:!record?'Select an existing eligible employee through the individual compliance review. No identity, role or employment conclusion.':portal.map(x=>x.label+': '+x.status+'.').join(' ')+' Exact role, employment and identity references still require independent review.'},
+  {label:'Native access baseline',level:nativeCard?nativeCard.level:'not assessed',status:nativeCard?nativeCard.status:'Not assessed',detail:nativeCard?nativeCard.detail:'No individual web observation returned. Effective access and direct/inherited paths are not verified.'},
+  {label:'Independent executive authorization',level:'not established',status:'Not established',detail:'Exact separately authorized subject, action, target, purpose and validity window are missing from this review. Previous paid or workspace approval is not a pilot decision.'},
+  {label:'Managed access and scope boundary',level:'not established',status:'Not established',detail:'Verify the exact existing managed relationship, access paths, retained responsibilities and excluded workspace boundaries. Web-level access alone does not prove ownership.'},
+  {label:'Operational control and final review',level:'not established',status:'Not established',detail:'Require independently reviewed operator and verifier, stop conditions, authorized recovery, post-action verification and separate final executive decision before any activation.'}
+ ];
+ const reason=!m?'refresh monitoring':coverage!=='available'?'incomplete monitoring coverage':follow.length?'recorded monitoring follow-up required':!record?'no individual record reviewed':gaps.length?'individual portal evidence follow-up required':nativeCard?.level!=='observed'?'current native baseline evidence incomplete':'independent authorization, ownership and operational evidence still required';
+ const next=[];
+ if(!m||coverage!=='available')next.push('Refresh monitoring and resolve unavailable sources through existing authorized workflows. This is an aggregate context check, not an employee decision.');
+ if(follow.length)next.push('Review the listed record-level follow-up categories before considering any later pilot. Do not assume they apply to the selected employee.');
+ if(!record)next.push('Review an existing eligible employee in individual compliance. Do not create or change a record merely to satisfy this review.');
+ else if(gaps.length)next.push('Reconcile the selected employee’s indicated portal evidence gaps through existing authorized employment, role, identity and request workflows.');
+ else next.push('Review exact individual employment, role and Microsoft identity references independently; returned portal flags alone do not establish eligibility.');
+ if(nativeCard?.level!=='observed')next.push('If eligible, use the existing read-only individual Home Site verification; obtain current baseline and access-path evidence. Do not infer access from missing or expired observations.');
+ else next.push('Reconcile the point-in-time web observation with the exact managed access relationship and direct, inherited or retained access; the observation is not ownership proof.');
+ next.push('Require a separate independent executive decision reference and confirm exact proposed scope, operator, verifier, stop conditions, authorized recovery and post-action verification.');
+ return {status:'Executive pilot review: Further evidence required — '+reason+'. Pilot authorization is not established; no decision recorded here.',rows,next};
+}
+function edActive(m){
+ return !!m&&wlActive(m.epoch)&&wgActorMatches(m.actor,signedInUser?.id)&&!wlMonitor.hidden&&!gpEl('gp-live').hidden&&!!gcContext&&gcContext.epoch===m.epoch&&gcContext.actor===m.actor;
+}
+function edRender(record=null,native=null){
+ const m=edActive(edMonitoring)?edMonitoring:null;
+ if(!m||!evContext||!irCurrent(evContext)){record=null;native=null;}
+ const model=edModel(m,record,native),host=edEl('ed-summary'),list=edEl('ed-next');
+ host.replaceChildren();list.replaceChildren();
+ edEl('ed-status').textContent=model.status;
+ const source=m?m.time:'Monitoring not refreshed';
+ const subject=record?(wcPeople.find(person=>person.id===evContext?.user)?.label||'Selected employee record')+' · Reviewed '+new Date(record.reviewedAt).toLocaleString():'No selected employee evidence';
+ edEl('ed-basis').textContent=source+' · '+subject+' · Advisory only; not saved.';
+ for(const item of model.rows){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('p');
+  card.className='gr-gate';card.dataset.level=item.level;head.className='gr-gate-head';title.textContent=item.label;badge.textContent=item.status;desc.textContent=item.detail;head.append(title,badge);card.append(head,desc);host.append(card);
+ }
+ for(const text of model.next){const li=document.createElement('li');li.textContent=text;list.append(li);}
+}
+function edResetMonitoring(){edMonitoring=null;edRender();}
+function edSetMonitoring(model,epoch,actor){
+ if(!gpModel(model))return;
+ const [coverage,...evidence]=model.gates;
+ const m={epoch,actor,time:model.time,coverage:coverage.level,follow:evidence.filter(g=>g.level==='follow-up').map(g=>g.label),missing:evidence.filter(g=>g.level==='unavailable').map(g=>g.label)};
+ if(!edActive(m))return;
+ edMonitoring=m;edRender();
+}
+
 evClear();
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
