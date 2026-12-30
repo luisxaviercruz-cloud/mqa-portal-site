@@ -203,6 +203,16 @@
 #workplace-lifecycle-panel #ed-next li+li{margin-top:6px}
 #workplace-lifecycle-panel #ed-scope{background:#f8f5fa;border-radius:8px;padding:11px;color:#482166;font-size:13px;line-height:1.5}
 @media(max-width:650px){#workplace-lifecycle-panel #ed-summary{grid-template-columns:1fr}}
+#workplace-lifecycle-panel #cl-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #cl-status{background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:11px;color:#482166;font-size:13px;line-height:1.5;font-weight:650}
+#workplace-lifecycle-panel #cl-gaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #cl-panel .gr-gate[data-level="follow-up"]{border-left:4px solid #ba7432}
+#workplace-lifecycle-panel #cl-panel .gr-gate[data-level="observed"]{border-left:4px solid #788b9a}
+#workplace-lifecycle-panel .cl-plan{border:1px solid #e5dce9;border-radius:8px;padding:12px;margin:10px 0;background:#f8f5fa;font-size:13px;line-height:1.5;color:#482166}
+#workplace-lifecycle-panel .cl-plan ol,#workplace-lifecycle-panel .cl-plan ul{padding-left:20px;margin:7px 0;color:#655a6b}
+#workplace-lifecycle-panel .cl-plan li+li{margin-top:7px}
+@media(max-width:650px){#workplace-lifecycle-panel #cl-gaps{grid-template-columns:1fr}}
+
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -490,6 +500,31 @@
  <h5>Recommended follow-up before any executive decision</h5>
  <ol id="ed-next"></ol>
  <p class="wl-caption">No readiness score or approval outcome is produced. A favorable fictional outcome, complete monitoring coverage, or verified portal and native web observations cannot substitute for independent pilot authorization, permission ownership, operational readiness and current evidence.</p>
+</section>
+<section id="cl-panel" aria-labelledby="cl-title">
+ <h4 id="cl-title">Executive Pilot Readiness Closeout &amp; Controlled Test Plan</h4>
+ <p id="cl-status" role="status">Planning only — refresh existing monitoring. Pilot authorization is not established; provisioning remains disabled.</p>
+ <p id="cl-basis" class="wl-caption"></p>
+ <h5>Outstanding evidence and handoff</h5>
+ <div id="cl-gaps"></div>
+ <div class="cl-plan"><strong>Proposed read-only test sequence — not executed here</strong>
+  <ol>
+   <li><strong>Confirm scope and subject.</strong> An independent executive and technical reviewer must confirm an existing designated test-only identity, its current qualifying portal record, exact Microsoft identity and Home Site target. The register does not establish test-only designation. Do not create, reclassify or change an employee to meet this prerequisite.</li>
+   <li><strong>Collect baseline.</strong> Refresh existing monitoring, review the selected eligible record and use the existing individual Home Site verification if permitted. Record-level totals and fictional scenarios are not individual evidence; a current web observation is not proof of the exact access path or managed ownership.</li>
+   <li><strong>Reconcile independently.</strong> Compare expected basic-read access with observed web access, direct and inherited paths, retained access and existing managed relationship. Verify excluded scope separately using existing authorized evidence. Do not expand permissions to fill a gap.</li>
+   <li><strong>Close out observations.</strong> Independent verifier reviews timestamps, source coverage, identity and scope consistency, limitations and unresolved discrepancies. Report gaps; do not treat an absent or expired observation as a pass.</li>
+   <li><strong>Separate any later pilot.</strong> A real action would require a distinct independent executive authorization with exact scope, purpose, validity, operator, verifier, stop conditions, authorized recovery and expected post-action reconciliation. No actual action, approval, decision or test identity is selected here.</li>
+  </ol>
+ </div>
+ <div class="cl-plan"><strong>Stop conditions and recovery boundary</strong>
+  <ul>
+   <li>Stop if the current executive authorization, test-only designation, subject identity, eligible record, source coverage or native baseline cannot be established, or if evidence is stale, conflicting, elevated or outside the proposed boundary.</li>
+   <li>Stop if a request would require new credentials, broader API permissions, a write, account or license change, department or restricted workspace access, bulk action, or an undocumented managed relationship.</li>
+   <li>For this read-only test, discard the session observations, refresh and escalate discrepancies through existing authorized channels. No rollback operation is required or executed because this plan makes no access changes.</li>
+   <li>For any separately approved later change, require a reviewed baseline, exact managed relationship, retained-access protections, authorized recovery steps and independent post-action verification before activation. Do not attempt recovery automatically or by expanding scope.</li>
+  </ul>
+ </div>
+ <p class="wl-caption">This closeout is a live advisory handoff, not a completed test report, eligibility certification, final decision, approval record or activation gate. Nothing is saved or executed here.</p>
 </section>
 </div>
 <div id="wl-results" hidden>
@@ -1807,6 +1842,7 @@ function edRender(record=null,native=null){
   card.className='gr-gate';card.dataset.level=item.level;head.className='gr-gate-head';title.textContent=item.label;badge.textContent=item.status;desc.textContent=item.detail;head.append(title,badge);card.append(head,desc);host.append(card);
  }
  for(const text of model.next){const li=document.createElement('li');li.textContent=text;list.append(li);}
+ clRender(m,record,model);
 }
 function edResetMonitoring(){edMonitoring=null;edRender();}
 function edSetMonitoring(model,epoch,actor){
@@ -1815,6 +1851,31 @@ function edSetMonitoring(model,epoch,actor){
  const m={epoch,actor,time:model.time,coverage:coverage.level,follow:evidence.filter(g=>g.level==='follow-up').map(g=>g.label),missing:evidence.filter(g=>g.level==='unavailable').map(g=>g.label)};
  if(!edActive(m))return;
  edMonitoring=m;edRender();
+}
+
+// Step 6D: planning-only closeout reuses the already validated Step 6C context.
+// No additional requests, identity selection, decisions, or storage.
+function clModel(m,record,model){
+ const monitoring=model.rows[0],portal=model.rows[1],native=model.rows[2];
+ const reason=!m?'refresh existing monitoring':m.coverage!=='available'?'monitoring coverage incomplete':m.follow.length?'record-level follow-up outstanding':!record?'no individual record reviewed':portal.level!=='observed'?'individual portal evidence incomplete':native.level!=='observed'?'current native baseline incomplete':'independent scope, test-only designation and authorization evidence outstanding';
+ return {status:'Planning only — '+reason+'. Pilot authorization is not established; provisioning remains disabled.',rows:[
+  {label:'Monitoring and record follow-up',level:monitoring.level,status:monitoring.status,detail:monitoring.detail+' Responsible: executive reviewer.'},
+  {label:'Existing test-only subject',level:'not established',status:'Designation not established',detail:(record?'An individual portal record was reviewed, but test-only designation is not verified.':'No individual portal record reviewed; no test candidate identified.')+' Confirm an existing designated test-only identity independently; do not infer designation from a name or role. Responsible: executive and technical reviewer.'},
+  {label:'Individual portal reconciliation',level:portal.level,status:portal.status,detail:portal.detail+' Responsible: authorized HR / executive reviewer.'},
+  {label:'Native read-only baseline',level:native.level,status:native.status,detail:native.detail+' Responsible: authorized technical reviewer.'},
+  {label:'Scope, ownership and retained access',level:'not established',status:'Independent evidence required',detail:'One existing Home Site basic-read relationship only; independently verify exact access paths, ownership, retained access and excluded resources. Responsible: independent technical verifier.'},
+  {label:'Authorization and operational handoff',level:'not established',status:'Separate review required',detail:'No executive pilot decision, operator assignment, recovery authorization or post-action outcome is established. Responsible: independent executive and verifier.'}
+ ]};
+}
+function clRender(m,record,executive){
+ const model=clModel(m,record,executive),host=document.getElementById('cl-gaps');
+ host.replaceChildren();
+ document.getElementById('cl-status').textContent=model.status;
+ document.getElementById('cl-basis').textContent=(m?m.time:'Monitoring not refreshed')+' · '+(record?'Individual record observed; test-only designation unverified':'No selected employee evidence')+' · Planning only; not saved.';
+ for(const item of model.rows){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('p');
+  card.className='gr-gate';card.dataset.level=item.level;head.className='gr-gate-head';title.textContent=item.label;badge.textContent=item.status;desc.textContent=item.detail;head.append(title,badge);card.append(head,desc);host.append(card);
+ }
 }
 
 evClear();
