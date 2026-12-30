@@ -103,7 +103,22 @@
 @media(max-width:430px){#onboarding .ob-plan-grid{grid-template-columns:1fr}}
 </style><style>
 #workplace-lifecycle-panel[hidden],#wl-results[hidden]{display:none!important}
-#wl-monitor-results[hidden],#wc-details[hidden],#wt-panel [hidden]{display:none!important}
+#wl-monitor-results[hidden],#wc-details[hidden],#wt-panel [hidden],#wg-panel[hidden]{display:none!important}
+#workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
+#workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel .wg-summary h5{margin:0 0 8px;color:#482166;font-size:14px}
+#workplace-lifecycle-panel .wg-source{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0}
+#workplace-lifecycle-panel .wg-source>div{background:#f8f5fa;padding:10px;border-radius:8px;min-width:0}
+#workplace-lifecycle-panel .wg-source dt{color:#482166;font-size:13px;font-weight:650}
+#workplace-lifecycle-panel .wg-source dd{margin:5px 0 0;font-size:13px;color:#302039}
+#workplace-lifecycle-panel .wg-table{margin:6px 0 12px}
+#workplace-lifecycle-panel .wg-table>div{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid #eee7f1;font-size:13px}
+#workplace-lifecycle-panel .wg-table dt{color:#482166;font-weight:650}
+#workplace-lifecycle-panel .wg-table dd{margin:0;color:#302039;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #wg-actions{padding-left:20px;margin:8px 0;font-size:13px;line-height:1.5}
+#workplace-lifecycle-panel #wg-actions li{margin:6px 0}
+#workplace-lifecycle-panel #wg-report-status{padding:10px;border-radius:7px;background:#f7f0fa;color:#482166;font-size:13px;font-weight:650}
+@media(max-width:650px){#workplace-lifecycle-panel .wg-source,#workplace-lifecycle-panel .wg-table>div{grid-template-columns:1fr}#workplace-lifecycle-panel .wg-table>div{gap:4px}}
 #workplace-lifecycle-panel #wt-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wt-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:white;border:1px solid #e5dce9;border-radius:10px;padding:14px;margin-top:12px}
 #workplace-lifecycle-panel .wt-form label{font-size:13px;color:#482166;min-width:0;margin:0}
@@ -311,6 +326,20 @@
  </div>
  <div class="wc-limits"><strong>Approval and access remain separate</strong><p>Use the authorized HR, onboarding and executive review workflows for any later decision. Do not infer Home Site or restricted workspace permissions, revoke access, or change licenses from this preview. No effective date, approval, or action is saved.</p></div>
 </div>
+<section id="wg-panel" aria-labelledby="wg-title" hidden>
+ <h4 id="wg-title" class="wl-section-title">Employee Access Governance Reporting</h4>
+ <p class="wl-caption">Executive summary of the current portal monitoring refresh. Counts refer to records, not distinct employees. Sources are separate observations; no organization-wide effective-access or compliance determination is made.</p>
+ <div class="wg-summary">
+  <p id="wg-report-status" role="status"></p>
+  <p id="wg-report-time" class="wl-caption"></p>
+  <h5>Source coverage</h5><dl class="wg-source" id="wg-source"></dl>
+  <h5>Lifecycle follow-up indicators</h5><dl class="wg-table" id="wg-lifecycle"></dl>
+  <h5>Approval request registers</h5><dl class="wg-table" id="wg-approvals"></dl>
+  <h5>Verification and transition coverage</h5><dl class="wg-table" id="wg-coverage"></dl>
+  <h5>Recommended executive follow-up</h5><ul id="wg-actions"></ul>
+  <div class="wc-limits"><strong>Reporting limitations</strong><p>Not a complete employee directory or a compliance certificate. Approved records do not establish effective access; recorded revocations do not prove removal. Individual review and transition previews are not persisted or aggregated. No report is saved, sent, or used to change permissions.</p></div>
+ </div>
+</section>
 <div class="wl-actions"><button type="button" id="wl-review-link">Open Executive Review</button><button type="button" id="wl-employee-link">Open employee workplace preview</button></div>
 </div></div><div class="grid"><article class="tile"><h3>Executive leadership</h3><p>CEO and COO: organization-wide oversight and separate executive review. No self-approval.</p></article><article class="tile"><h3>Department leadership</h3><p>Directors and Coordinators: work within authorized department scope. Recruiting someone does not grant account access.</p></article><article class="tile"><h3>Staff, Volunteers &amp; Ambassadors</h3><p>Access depends on approved assignments. Ambassadors are unpaid and belong to Events &amp; Development.</p></article><article class="tile"><h3>Board governance</h3><p>Board roles, including Board Member at Large, do not imply executive or system administrator permissions.</p></article></div><h3>Verified management status</h3><div id="audit-status" class="muted">Access verification required.</div><div class="request-actions"><button type="button" id="refresh-audit">Refresh Audit Records</button></div><p id="audit-record-status" class="muted" role="status">Audit records not loaded.</p><div id="audit-records"></div></section></div></div></div></div></main><dialog id="mqa-employee-preview" aria-labelledby="mqa-employee-preview-title">
  <div class="ep-toolbar">
@@ -753,6 +782,7 @@ const wlKeys=wlGroups.flatMap(g=>g.entries.map(e=>e[0]));
 let wlAllowed=false,wlEpoch=0;
 const wlMonitor=document.getElementById('wl-monitor-results');
 function wlClear(){
+ wgClear();
  wcReset();
  wlMonitor.hidden=true;
  for(const key of ['paid','scope']){document.getElementById('wl-'+key+'-status').textContent='';document.getElementById('wl-'+key+'-counts').replaceChildren();}
@@ -826,7 +856,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)wlInvalidat
 window.addEventListener('pagehide',wlInvalidate);
 wlRefresh.addEventListener('click',async()=>{
  if(!wlAllowed||wlRefresh.disabled||document.getElementById('audit').hidden||document.hidden)return;
- const epoch=++wlEpoch;wlClear();wlRefresh.disabled=true;wlStatus.textContent='Checking executive authorization and retrieving portal records…';
+ const epoch=++wlEpoch,reportActor=signedInUser?.id;wlClear();wlRefresh.disabled=true;wlStatus.textContent='Checking executive authorization and retrieving portal records…';
  try{
   const initial=await call('/access-api/status');if(!wlActive(epoch))return;
   if(initial?.can_view!==true||initial?.can_review!==true){wlEnable(initial);return;}
@@ -849,6 +879,7 @@ wlRefresh.addEventListener('click',async()=>{
   wlRenderQueue('paid',paid);wlRenderQueue('scope',scope);
   document.getElementById('wl-monitor-time').textContent='Retrieved '+new Date().toLocaleString()+' · Registers are separate observations, not a synchronized audit.';
   wlMonitor.hidden=false;
+  if(wgActorMatches(reportActor,signedInUser?.id))wgRender(wgModel(p,paid,scope,new Date()));
   const available=[p,paid,scope].filter(Boolean).length;
   wlStatus.textContent=available===3?'Monitoring refreshed from portal records. Native access remains unassessed.':available?'Partial monitoring snapshot: '+available+' of 3 sources verified. Missing sources are not counted as zero.':'No verified monitoring sources returned. No counts are available.';
   if(!p)wlStatus.textContent+=' Home Site lifecycle snapshot unavailable.';
@@ -1053,6 +1084,50 @@ wtPreview.addEventListener('click',async()=>{
  }catch{if(wtActive(epoch,parent,reviewEpoch,input)){wtClearResult();wtStatus.textContent='Preview unavailable. Recheck executive access and complete current employee records before retrying.';}}
  finally{if(wtActive(epoch,parent,reviewEpoch,input)){wtBusy=false;wtSync();}}
 });
+
+// Step 4D: ephemeral governance summary derived only from the validated monitoring refresh.
+const wgEl=id=>document.getElementById(id);
+function wgClear(){
+ wgEl('wg-panel').hidden=true;
+ for(const id of ['wg-source','wg-lifecycle','wg-approvals','wg-coverage','wg-actions'])wgEl(id).replaceChildren();
+ for(const id of ['wg-report-status','wg-report-time'])wgEl(id).textContent='';
+}
+function wgActorMatches(before,after){return typeof before==='string'&&before.length>0&&before===after;}
+function wgModel(p,paid,scope,at){
+ const verified=[p,paid,scope].filter(Boolean).length;
+ const total=keys=>p?keys.reduce((n,k)=>n+p.counts[k],0):null;
+ const proof=total(wcGroups.proof),change=total(wcGroups.change),native=total(wcGroups.native),revoked=p?p.counts.recorded_revoked:null;
+ const val=n=>n===null?'Unavailable — not counted':String(n);
+ const queue=r=>r?'Pending '+r.counts.pending+' · Approved '+r.counts.approved+' · Rejected '+r.counts.rejected:'Unavailable or incomplete — not counted';
+ const sources=[['Home Site lifecycle',p?'Verified returned snapshot':'Unavailable / unverified'],['Paid employment requests',paid?'Complete returned register':'Unavailable / incomplete'],['Department workspace requests',scope?'Complete returned register':'Unavailable / incomplete']];
+ const actions=[];
+ if(verified!==3)actions.push('Refresh monitoring to resolve unavailable or incomplete sources before drawing any comparison.');
+ if(proof>0)actions.push('Review recorded employment, approved assignment and Microsoft identity proof gaps with the authorized team.');
+ if(change>0)actions.push('Reconcile recorded access-change follow-up, pending revocations and uncertain writes through the established review workflow.');
+ if(native>0||revoked>0)actions.push('Obtain separate authorized native evidence for relevant Home Site records, including managed membership and recorded revocations; verify ownership before any later action.');
+ if(paid?.counts.pending>0)actions.push('Review pending paid employment requests using independent executive approval.');
+ if(scope?.counts.pending>0)actions.push('Review pending department workspace requests using independent executive approval.');
+ if(verified===3&&proof===0&&change===0&&native===0&&revoked===0&&paid.counts.pending===0&&scope.counts.pending===0)actions.push('No listed follow-up indicators or pending requests were returned. This is not an all-clear; coverage and actual access remain unverified.');
+ actions.push('Use individual employee review and transition planning separately when relevant. Do not assign, restore or revoke access from this report.');
+ return {
+  status:verified===3?'3 of 3 reporting sources available — record-level summary only':verified===0?'0 of 3 reporting sources available — no counts can be reported':verified+' of 3 reporting sources available — partial report',
+  time:'Retrieved '+at.toLocaleString()+' · Home Site observation: '+(p?new Date(p.observed_at).toLocaleString():'Unavailable')+' · Not a synchronized audit; report not saved.',
+  sources,lifecycle:[['Total Home Site lifecycle records',val(p?p.total:null)],['Employment, role and identity follow-up',val(proof)],['Access change follow-up',val(change)],['Native evidence needed',val(native)],['Recorded revocations — native removal unverified',val(revoked)]],
+  approvals:[['Paid employment requests',queue(paid)],['Department workspace requests',queue(scope)]],
+  coverage:[['Individual employee review','Not aggregated — use the individual review panel'],['Transition planning','Unsaved previews — no transition register or count'],['Native Home Site and department access','Not assessed in this report'],['Executive Hub, HR and Collective Action Group','Not assessed — separate authorization required'],['Automatic provisioning','Not performed by this report']],
+  actions
+ };
+}
+function wgRender(model){
+ wgClear();
+ wgEl('wg-report-status').textContent=model.status;wgEl('wg-report-time').textContent=model.time;
+ for(const [key,rows] of [['source',model.sources],['lifecycle',model.lifecycle],['approvals',model.approvals],['coverage',model.coverage]]){
+  const host=wgEl('wg-'+key);
+  for(const [label,value] of rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;row.append(dt,dd);host.append(row);}
+ }
+ for(const line of model.actions){const li=document.createElement('li');li.textContent=line;wgEl('wg-actions').append(li);}
+ wgEl('wg-panel').hidden=false;
+}
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
