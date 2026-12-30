@@ -173,6 +173,15 @@
 #workplace-lifecycle-panel #gp-panel .gp-stop{border-left:4px solid #ac554e;background:#fcf8f7}
 #workplace-lifecycle-panel #gp-panel .gp-scope{background:#f8f5fa;border-radius:8px;padding:11px;margin:10px 0;font-size:13px;line-height:1.5;color:#482166}
 @media(max-width:650px){#workplace-lifecycle-panel #gp-gates{grid-template-columns:1fr}}
+
+#workplace-lifecycle-panel #ir-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #ir-status{background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:11px;color:#482166;font-size:13px;line-height:1.5}
+#workplace-lifecycle-panel #ir-gates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #ir-panel .ir-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #ir-panel button,#workplace-lifecycle-panel #ir-back{white-space:normal;max-width:100%;font-size:13px}
+#workplace-lifecycle-panel #ir-panel button:disabled,#workplace-lifecycle-panel #ir-back:disabled{opacity:.55;cursor:not-allowed}
+#workplace-lifecycle-panel #ir-native-status{font-size:13px;line-height:1.5;color:#482166;background:#f8f5fa;border-radius:7px;padding:10px}
+@media(max-width:650px){#workplace-lifecycle-panel #ir-gates{grid-template-columns:1fr}#workplace-lifecycle-panel #ir-panel .ir-actions button{width:100%}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -422,6 +431,22 @@
  </details>
  <p class="wl-caption">No pilot selection, approval control, execution control, employee input or persistent checklist is provided. Review requirements are proposed, not evidence that a pilot exists or is authorized.</p>
 </section>
+<section id="ir-panel" aria-labelledby="ir-title">
+ <h4 id="ir-title" tabindex="-1">Individual Employee Pilot Readiness Review</h4>
+ <p class="wl-caption">Read-only assessment of one selected employee's returned portal evidence against the proposed Home Site basic-read pilot requirements. This is not an eligibility decision, authorization, pilot record or permission change.</p>
+ <div class="ir-actions"><button type="button" id="ir-go" disabled>Open individual compliance review</button></div>
+ <p id="ir-status" role="status">Individual pilot readiness: Not assessed — refresh monitoring and review a selected employee in the existing individual compliance review.</p>
+ <div id="ir-result" hidden>
+  <h5 id="ir-subject"></h5>
+  <p id="ir-time" class="wl-caption"></p>
+  <div id="ir-gates"></div>
+  <h5>Optional native Home Site web-access observation</h5>
+  <p class="wl-caption">This reuses the existing individual read-only Home Site service. It checks only web-level effective access for the selected verified Microsoft identity, not page/file permissions, access path, managed ownership or approval. A matching read observation does not establish pilot readiness. No native call is made automatically.</p>
+  <div class="ir-actions"><button type="button" id="ir-native" disabled>Verify selected employee Home Site access</button></div>
+  <p id="ir-native-status" role="status"></p>
+  <p class="wl-caption">Any grant, restoration or removal requires separate current individual evidence, exact scope, independent authorization, authorized operational safeguards and native verification. Department and restricted workspaces remain outside the proposed initial pilot. No results are persisted.</p>
+ </div>
+</section>
 </div>
 <div id="wl-results" hidden>
 <h4 id="gc-target-lifecycle" tabindex="-1" class="wl-section-title">Home Site lifecycle snapshot</h4>
@@ -465,6 +490,7 @@
    <p id="wc-assessment" class="wc-assessment" role="status"></p>
    <dl id="wc-findings"></dl>
    <p id="wc-time" class="wl-caption"></p>
+   <button type="button" id="ir-back" disabled>View individual pilot readiness review</button>
   </div>
  </div>
  <div class="wc-limits"><strong>Native and restricted workspaces: not assessed</strong><p>Home Site effective access, Executive Hub, HR, and Collective Action Group permissions require separate authorized evidence. No conclusion about unauthorized access, actual access levels, or legal compliance can be drawn from these records.</p></div>
@@ -1066,6 +1092,7 @@ function wcRenderOverview(p){
  wcEl('wc-summary').textContent=!p?'Lifecycle source unavailable. Follow-up totals are not assessed.':p.total===0?'No lifecycle records were returned. This is not evidence that employee access is compliant.':'Each count represents distinct lifecycle status records within its category, not unique employees. Recorded revocations are excluded from these follow-up totals; native removal is not verified.';
 }
 function wcClearDetails(){
+ irClear();
  wtReset();
  wcEl('wc-details').hidden=true;wcEl('wc-findings').replaceChildren();wcEl('wc-assessment').textContent='';wcEl('wc-time').textContent='';
 }
@@ -1140,9 +1167,9 @@ wcCheck.addEventListener('click',async()=>{
   const last=await call('/access-api/status');if(!wcActive(epoch,parent)||wcSelect.value!==user)return;
   if(last?.can_view!==true||last?.can_review!==true){wlEnable(last);return;}
   if(wcActor!==signedInUser?.id)throw Error('Session changed');
-  wcRenderReview(wcReviewModel(r.employee));wcActualStatus(r.employee.truncated?'Employee record is incomplete. No individual conclusion.':'Individual portal record review complete. No native access checked or changed.');
+  wcRenderReview(wcReviewModel(r.employee));irRender(r.employee,epoch,parent,user);wcActualStatus(r.employee.truncated?'Employee record is incomplete. No individual conclusion.':'Individual portal record review complete. No native access checked or changed.');
  }catch{if(wcActive(epoch,parent)){wcClearDetails();wcActualStatus('Employee record unavailable or unverified. No individual conclusions.');}}
- finally{if(wcActive(epoch,parent)){wcBusy=false;wcControls();wtSync();}}
+ finally{if(wcActive(epoch,parent)){wcBusy=false;wcControls();wtSync();irSync();}}
 });
 
 
@@ -1497,6 +1524,7 @@ gsRun.addEventListener('click',()=>{if(!gsActive()){gsClear();return;}if(gsRun.d
 // No pilot identity, workflow, authority, activation, network or persistent state.
 const gpEl=id=>document.getElementById(id);
 function gpClear(){
+ irGo.disabled=true;irClear();
  gpEl('gp-live').hidden=true;gpEl('gp-live-rows').replaceChildren();gpEl('gp-time').textContent='';
  gpEl('gp-status').textContent='Pilot authorization: Not established — refresh monitoring for the current evidence context. Provisioning remains disabled.';
 }
@@ -1521,8 +1549,85 @@ function gpRender(model,epoch,actor){
  const report=gpModel(model);if(!report)return;
  gpEl('gp-status').textContent=report.status;gpEl('gp-time').textContent=report.time;
  for(const row of report.rows){const li=document.createElement('li');li.textContent=row;gpEl('gp-live-rows').append(li);}
- gpEl('gp-live').hidden=false;
+ gpEl('gp-live').hidden=false;irGo.disabled=false;
 }
+// Step 6A: individual pilot evidence review, using the existing validated compliance record.
+// Optional on-demand native check uses the existing GET-only individual endpoint and validator.
+const irEl=id=>document.getElementById(id),irNative=irEl('ir-native'),irGo=irEl('ir-go'),irBack=irEl('ir-back');
+let irContext=null,irEpoch=0,irBusy=false;
+function irClear(){
+ irEpoch++;irContext=null;irBusy=false;irNative.disabled=true;irBack.disabled=true;
+ irEl('ir-result').hidden=true;irEl('ir-gates').replaceChildren();
+ for(const id of ['ir-subject','ir-time','ir-native-status'])irEl(id).textContent='';
+ irEl('ir-status').textContent='Individual pilot readiness: Not assessed — refresh monitoring and review a selected employee in the existing individual compliance review.';
+}
+function irModel(p){
+ if(p.truncated)return null;
+ const canCompare=p.paid_verified&&p.identity_verified&&!p.pending;
+ let mismatch=0,duplicates=0;
+ if(canCompare){
+  const seen=new Set();
+  for(const row of p.scopes){
+   const key=row.assignment_id+'|'+row.resource_id;
+   if(seen.has(key))duplicates++;seen.add(key);
+   if(!p.assignments.some(a=>a.assignment_id===row.assignment_id&&a.resources.includes(row.resource_id)))mismatch++;
+  }
+ }
+ const rows=[
+ ['Paid employment evidence',p.paid_verified?'Verified in returned portal record':'Follow-up required',p.paid_verified?'Returned record indicates current paid approval. This does not establish pilot authorization.':'Paid approval is missing or not currently verified. Review through the existing authorized process.'],
+ ['Microsoft identity evidence',p.identity_verified?'Verified in returned portal record':'Follow-up required',p.identity_verified?'Returned record indicates a verified Microsoft link. Exact identity and native access must be checked separately.':'Microsoft identity proof is missing or not currently verified.'],
+ ['Approved role and mapped assignment evidence',p.assignments.length?'Mapped assignment records returned':'Evidence not established',p.assignments.length?String(p.assignments.length)+' current eligible mapped department assignment record(s) returned. This is not a complete record of all roles or an independent pilot decision.':'No eligible mapped department assignment records returned. This does not establish that there is no current role or that employment is ineligible. Verify the exact role separately.'],
+ ['Pending activity and recorded workspace consistency',p.pending||mismatch||duplicates?'Follow-up required':canCompare?'No listed record conflict':'Not assessed',p.pending?'Pending workspace activity requires review; no assignment comparison made.':canCompare?String(p.scopes.length)+' recorded department workspace approval(s); '+mismatch+' unmatched and '+duplicates+' repeated assignment/workspace pair(s). No native access inferred.':'Resolve employment and identity proof before comparing workspace records.'],
+ ['Independent executive pilot authorization','Not established','This record does not contain the exact independently approved pilot subject, scope, action or review window. Paid or workspace approval is not pilot authorization.'],
+ ['Native baseline and managed ownership','Not established','A separate authorized web-access observation may be requested below if eligible. The individual record does not establish direct/inherited access, managed ownership or retained-access provenance.'],
+ ['Restricted scope and operational safeguards','Not established','Verify exact Home Site basic-read boundary, recovery authority, stop conditions, independent verifier and post-action review separately. No other workspace access is inferred.'],
+ ['Final individual pilot readiness','Not established','No real pilot authorization, action or readiness certification is produced, including when portal proofs or a native read-only observation are positive.']
+ ];
+ const attention=!p.paid_verified||!p.identity_verified||!p.assignments.length||p.pending||mismatch>0||duplicates>0;
+ return {rows,status:attention?'Individual pilot readiness: Not established — portal evidence follow-up required.':'Individual pilot readiness: Not established — listed portal evidence returned; independent and native evidence still required.',nativeEligible:epNativeEligible(p)};
+}
+function irCurrent(ctx){
+ return !!ctx&&irContext===ctx&&wcActive(ctx.epoch,ctx.parent)&&!wcBusy&&wcActor===ctx.actor&&wgActorMatches(ctx.actor,signedInUser?.id)&&ctx.user!==ctx.actor&&wcSelect.value===ctx.user&&wcPeople.some(p=>p.id===ctx.user)&&!wcEl('wc-details').hidden&&!!gcContext&&gcContext.epoch===ctx.parent&&gcContext.actor===ctx.actor&&!gpEl('gp-live').hidden&&!irEl('ir-result').hidden;
+}
+function irRender(p,epoch,parent,user){
+ irClear();
+ if(!wcActive(epoch,parent)||wcActor!==signedInUser?.id||user===wcActor||p.id!==user||wcSelect.value!==user||!wcPeople.some(x=>x.id===user)||!gcContext||gcContext.epoch!==parent||gcContext.actor!==wcActor||gpEl('gp-live').hidden)return;
+ if(p.truncated){irEl('ir-status').textContent='Individual pilot readiness: Not established — employee record incomplete or truncated; no individual evidence displayed.';return;}
+ const model=irModel(p);if(!model)return;
+ const person=wcPeople.find(x=>x.id===user);
+ irContext={epoch,parent,actor:wcActor,user,nativeEligible:model.nativeEligible};
+ irEl('ir-status').textContent=model.status+' Provisioning remains disabled.';
+ irEl('ir-subject').textContent=person.label+' · Selected employee record';
+ irEl('ir-time').textContent='Reviewed '+new Date().toLocaleString()+' · Returned portal records only; not stored.';
+ for(const [label,level,detail] of model.rows){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('p');
+  card.className='gr-gate';head.className='gr-gate-head';title.textContent=label;badge.textContent=level;desc.textContent=detail;head.append(title,badge);card.append(head,desc);irEl('ir-gates').append(card);
+ }
+ irEl('ir-native-status').textContent=model.nativeEligible?'Native access not checked — optional read-only observation.':'Native check unavailable for this record: current verified paid-employment and identity proofs, no pending activity, and a valid subject identity are required.';
+ irEl('ir-result').hidden=false;
+}
+function irSync(){
+ const current=irCurrent(irContext);irBack.disabled=!current;irNative.disabled=!current||!irContext.nativeEligible||irBusy;
+}
+irGo.addEventListener('click',()=>{if(!irGo.disabled)gcNavigate('compliance');});
+irBack.addEventListener('click',()=>{if(!irCurrent(irContext)||irBack.disabled)return;const heading=irEl('ir-title');heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
+irNative.addEventListener('click',async()=>{
+ const ctx=irContext;if(irNative.disabled||irBusy||!irCurrent(ctx)||!ctx.nativeEligible)return;
+ const epoch=++irEpoch;irBusy=true;irSync();irEl('ir-native-status').textContent='Checking executive authorization and current native Home Site identity…';
+ const active=()=>epoch===irEpoch&&irCurrent(ctx);
+ try{
+  const first=await call('/access-api/status');if(!active())return;
+  if(first?.can_view!==true||first?.can_review!==true){wlEnable(first);return;}
+  const r=await call(epNativeEndpoint+'?user_id='+encodeURIComponent(ctx.user));if(!active())return;
+  if(!epNativeResultValid(r,ctx.user))throw Error('Unverified native result');
+  const last=await call('/access-api/status');if(!active())return;
+  if(last?.can_view!==true||last?.can_review!==true){wlEnable(last);return;}
+  if(!epNativeResultValid(r,ctx.user))throw Error('Expired or unverified result');
+  irEl('ir-native-status').textContent=epNativeLabels[r.individual.state]+' Observed '+displayDate(r.individual.observed_at)+'. Point-in-time web-level observation only; managed ownership and pilot authorization remain unestablished. No permissions changed.';
+ }catch{if(active()){ctx.nativeEligible=false;irEl('ir-native-status').textContent='Native observation unavailable or unverified. No individual access conclusion. Refresh the employee record before retrying.';}}
+ finally{if(active()){irBusy=false;irSync();}}
+});
+
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
