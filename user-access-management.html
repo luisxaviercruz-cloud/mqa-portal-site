@@ -182,6 +182,17 @@
 #workplace-lifecycle-panel #ir-panel button:disabled,#workplace-lifecycle-panel #ir-back:disabled{opacity:.55;cursor:not-allowed}
 #workplace-lifecycle-panel #ir-native-status{font-size:13px;line-height:1.5;color:#482166;background:#f8f5fa;border-radius:7px;padding:10px}
 @media(max-width:650px){#workplace-lifecycle-panel #ir-gates{grid-template-columns:1fr}#workplace-lifecycle-panel #ir-panel .ir-actions button{width:100%}}
+
+#workplace-lifecycle-panel #ev-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #ev-status{background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:11px;color:#482166;font-size:13px;line-height:1.5}
+#workplace-lifecycle-panel #ev-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #ev-panel .ev-ref{font-size:13px;line-height:1.5;padding:10px;background:#f8f5fa;border-radius:8px;color:#482166}
+#workplace-lifecycle-panel #ev-panel .ev-ref ul{margin:6px 0;padding-left:18px;color:#655a6b}
+#workplace-lifecycle-panel #ev-panel .ev-ref li+li{margin-top:5px}
+#workplace-lifecycle-panel #ev-panel .gr-gate[data-level="follow-up"]{border-left:4px solid #ba7432}
+#workplace-lifecycle-panel #ev-panel .gr-gate[data-level="observed"]{border-left:4px solid #788b9a}
+#workplace-lifecycle-panel #ev-panel .gr-gate dl>div{grid-template-columns:1fr;gap:3px}
+@media(max-width:650px){#workplace-lifecycle-panel #ev-grid{grid-template-columns:1fr}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -446,6 +457,17 @@
   <p id="ir-native-status" role="status"></p>
   <p class="wl-caption">Any grant, restoration or removal requires separate current individual evidence, exact scope, independent authorization, authorized operational safeguards and native verification. Department and restricted workspaces remain outside the proposed initial pilot. No results are persisted.</p>
  </div>
+</section>
+<section id="ev-panel" aria-labelledby="ev-title">
+ <h4 id="ev-title">Pilot Evidence &amp; Authorization Review</h4>
+ <p class="wl-caption">Read-only reference requirements for a future, separately authorized Home Site basic-read pilot. Uses only the selected individual review and optional verified web observation already returned in this session. No evidence uploads, reference entry, decisions or approval records are created.</p>
+ <p id="ev-status" role="status">Pilot authorization evidence: Not established — no individual record reviewed. Provisioning remains disabled.</p>
+ <p id="ev-basis" class="wl-caption"></p>
+ <div id="ev-grid"></div>
+ <div class="ev-ref"><strong>Required independent decision reference — not received or assessed here</strong>
+  <ul><li>Exact subject and verified Microsoft identity; specific existing Home Site target and basic-read managed relationship; grant, restore or revoke action and business purpose.</li><li>Separate authorized executive decision reference, independent of requester and subject; decision scope, date, validity window and any conditions. Historical paid or department approvals are not a pilot decision.</li><li>Authorized operator and independent verifier; pre-action baseline, recovery authorization, stop conditions and expected outcome. Any later activation must be separately authorized.</li></ul>
+ </div>
+ <p class="wl-caption">No pilot readiness score, completed evidence packet, approval or permission change is produced. A portal flag or a positive native web observation cannot substitute for independent authorization, managed provenance, restricted-scope verification or recovery evidence.</p>
 </section>
 </div>
 <div id="wl-results" hidden>
@@ -1556,6 +1578,7 @@ function gpRender(model,epoch,actor){
 const irEl=id=>document.getElementById(id),irNative=irEl('ir-native'),irGo=irEl('ir-go'),irBack=irEl('ir-back');
 let irContext=null,irEpoch=0,irBusy=false;
 function irClear(){
+ evClear();
  irEpoch++;irContext=null;irBusy=false;irNative.disabled=true;irBack.disabled=true;
  irEl('ir-result').hidden=true;irEl('ir-gates').replaceChildren();
  for(const id of ['ir-subject','ir-time','ir-native-status'])irEl(id).textContent='';
@@ -1605,15 +1628,17 @@ function irRender(p,epoch,parent,user){
  }
  irEl('ir-native-status').textContent=model.nativeEligible?'Native access not checked — optional read-only observation.':'Native check unavailable for this record: current verified paid-employment and identity proofs, no pending activity, and a valid subject identity are required.';
  irEl('ir-result').hidden=false;
+ evSet(p,irContext);
 }
 function irSync(){
  const current=irCurrent(irContext);irBack.disabled=!current;irNative.disabled=!current||!irContext.nativeEligible||irBusy;
+ evSync();
 }
 irGo.addEventListener('click',()=>{if(!irGo.disabled)gcNavigate('compliance');});
 irBack.addEventListener('click',()=>{if(!irCurrent(irContext)||irBack.disabled)return;const heading=irEl('ir-title');heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
 irNative.addEventListener('click',async()=>{
  const ctx=irContext;if(irNative.disabled||irBusy||!irCurrent(ctx)||!ctx.nativeEligible)return;
- const epoch=++irEpoch;irBusy=true;irSync();irEl('ir-native-status').textContent='Checking executive authorization and current native Home Site identity…';
+ const epoch=++irEpoch;irBusy=true;irSync();irEl('ir-native-status').textContent='Checking executive authorization and current native Home Site identity…';evObserve(ctx,'checking');
  const active=()=>epoch===irEpoch&&irCurrent(ctx);
  try{
   const first=await call('/access-api/status');if(!active())return;
@@ -1624,10 +1649,94 @@ irNative.addEventListener('click',async()=>{
   if(last?.can_view!==true||last?.can_review!==true){wlEnable(last);return;}
   if(!epNativeResultValid(r,ctx.user))throw Error('Expired or unverified result');
   irEl('ir-native-status').textContent=epNativeLabels[r.individual.state]+' Observed '+displayDate(r.individual.observed_at)+'. Point-in-time web-level observation only; managed ownership and pilot authorization remain unestablished. No permissions changed.';
- }catch{if(active()){ctx.nativeEligible=false;irEl('ir-native-status').textContent='Native observation unavailable or unverified. No individual access conclusion. Refresh the employee record before retrying.';}}
+  evObserve(ctx,r.individual.state,r.individual.observed_at);
+ }catch{if(active()){ctx.nativeEligible=false;irEl('ir-native-status').textContent='Native observation unavailable or unverified. No individual access conclusion. Refresh the employee record before retrying.';evObserve(ctx,'unverified');}}
  finally{if(active()){irBusy=false;irSync();}}
 });
 
+
+
+// Step 6B: evidence reference review derived solely from the existing selected-record context.
+// No new requests, identity inputs, approval references, records or persistent storage.
+const evEl=id=>document.getElementById(id);
+let evContext=null,evRecord=null,evNative=null,evTimer=null;
+const evCatalog=Object.freeze([
+ ['Employment and current role','Authorized HR / responsible leadership','Current approved employment or transition evidence; exact approved role / retained responsibilities reference.'],
+ ['Microsoft identity','Authorized technical reviewer','Verified individual Microsoft identity and current subject linkage reference; verify exact identity for the target.'],
+ ['Portal record reconciliation','Independent executive / department reviewer','Current request or revocation references, assignment and recorded workspace approval reconciliation; unresolved conflicts reviewed separately.'],
+ ['Independent pilot decision','Independent CEO / COO','Exact independent decision reference for this subject, purpose, Home Site target, action, scope, approval date and validity window.'],
+ ['Native Home Site baseline','Authorized technical reviewer','Current effective web access observation plus independently verified exact access path and baseline, including direct and inherited access.'],
+ ['Managed ownership and retained access','Authorized technical reviewer','Exact managed permission relationship and ownership reference; retained and unrelated access preservation evidence, mandatory before removal.'],
+ ['Restricted scope and recovery','Independent executive / authorized technical owner','Approved one-subject basic-read boundary, excluded scope, operator and independent verifier, stop and authorized rollback/recovery plan references.'],
+ ['Post-action verification and final disposition','Independent verifier / executive reviewer','Approved expected outcome, independent verification and reconciliation requirements; any actual result and closure reference only after a separately authorized action.']
+ ]);
+// Observation lifetime is informational, not an authorization window; same five-minute limit as the native validator.
+function evSnapshot(p){
+ if(p.truncated)return null;
+ const compared=p.paid_verified&&p.identity_verified&&!p.pending;
+ let mismatch=0,duplicates=0;
+ if(compared){const seen=new Set();for(const row of p.scopes){const key=row.assignment_id+'|'+row.resource_id;if(seen.has(key))duplicates++;seen.add(key);if(!p.assignments.some(a=>a.assignment_id===row.assignment_id&&a.resources.includes(row.resource_id)))mismatch++;}}
+ return {paid:p.paid_verified,identity:p.identity_verified,assignments:p.assignments.length,pending:p.pending,compared,mismatch,duplicates,reviewedAt:Date.now()};
+}
+function evNativeView(o,now){
+ if(!o)return ['not assessed','Not observed','No validated native web observation in this review.'];
+ if(o.state==='checking')return ['not assessed','Observation in progress','No native result is established during the read-only check.'];
+ if(o.state==='unverified')return ['follow-up','Unavailable / unverified','No native conclusion. Refresh the selected individual record before retrying.'];
+ const at=Date.parse(o.observedAt);
+ if(!Number.isFinite(at)||!Object.hasOwn(epNativeLabels,o.state))return ['follow-up','Unavailable / unverified','No validated native observation.'];
+ const stamp=new Date(at).toLocaleString();
+ if(Math.abs(now-at)>300000)return ['follow-up','Observation expired','Point-in-time observation from '+stamp+' is outside the five-minute validation window. Recheck separately; no current native conclusion.'];
+ const level=o.state==='read_only_at_web'?'observed':'follow-up';
+ return [level,o.state==='read_only_at_web'?'Web-level observation only':'Native follow-up required',epNativeLabels[o.state]+' Observed '+stamp+'. Validated point-in-time web evidence only; access path and managed ownership remain unverified.'];
+}
+function evModel(record,native,now=Date.now()){
+ const unknown=['not assessed','Not assessed','Select and review an existing employee; no individual evidence is returned yet.'];
+ const missing=['not established','Evidence not established','No independently verified reference is available in this review.'];
+ const checks=record?[
+ [record.paid&&record.assignments?'observed':'follow-up',record.paid&&record.assignments?'Portal observations returned':'Evidence follow-up required',(record.paid?'Paid approval flag verified in returned record.':'Paid approval flag not verified.')+' '+record.assignments+' eligible mapped assignment record(s) returned; exact role and current employment or transition evidence require separate review.'],
+ [record.identity?'observed':'follow-up',record.identity?'Portal identity flag verified':'Identity follow-up required',record.identity?'Microsoft link flag verified in returned record; this is not independent exact native identity evidence.':'Microsoft identity proof is missing or not currently verified.'],
+ [record.pending||record.mismatch||record.duplicates?'follow-up':record.compared?'observed':'not assessed',record.pending||record.mismatch||record.duplicates?'Record follow-up required':record.compared?'No listed record conflict':'Comparison not assessed',record.pending?'Pending workspace activity reported.':record.compared?record.mismatch+' unmatched, '+record.duplicates+' repeated assignment/workspace pair(s). No native permissions inferred.':'Employment and identity proof required before record comparison.'],
+ missing,evNativeView(native,now),missing,missing,missing
+ ]:[unknown,unknown,unknown,missing,unknown,missing,missing,missing];
+ return evCatalog.map(([label,owner,requirement],i)=>({label,owner,requirement,level:checks[i][0],status:checks[i][1],detail:checks[i][2]}));
+}
+function evStopTimer(){if(evTimer!==null){clearTimeout(evTimer);evTimer=null;}}
+function evDraw(record,native){
+ const host=evEl('ev-grid');host.replaceChildren();
+ for(const item of evModel(record,native)){
+  const card=document.createElement('article'),head=document.createElement('div'),title=document.createElement('strong'),badge=document.createElement('span'),desc=document.createElement('p'),dl=document.createElement('dl');
+  card.className='gr-gate';card.dataset.level=item.level;head.className='gr-gate-head';title.textContent=item.label;badge.textContent=item.status;head.append(title,badge);desc.textContent=item.detail;
+  for(const [label,value] of [['Required reference / evidence',item.requirement],['Review responsibility',item.owner]]){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;row.append(dt,dd);dl.append(row);}
+  card.append(head,desc,dl);host.append(card);
+ }
+ evEl('ev-status').textContent=record?'Pilot authorization evidence: Not established — individual observations are not independent approval or complete pilot evidence. Provisioning remains disabled.':'Pilot authorization evidence: Not established — no individual record reviewed. Provisioning remains disabled.';
+ evEl('ev-basis').textContent=record?(wcPeople.find(person=>person.id===evContext?.user)?.label||'Selected employee record')+' · Reviewed '+new Date(record.reviewedAt).toLocaleString()+' · Reference requirements only; nothing recorded or saved.':'Reference requirements only · No selected employee evidence.';
+}
+function evClear(){
+ evStopTimer();evContext=null;evRecord=null;evNative=null;evDraw(null,null);
+}
+function evSet(p,ctx){
+ evClear();if(!ctx||ctx!==irContext||p.id!==ctx.user||p.truncated)return;
+ const snap=evSnapshot(p);if(!snap)return;evContext=ctx;evRecord=snap;
+ // Existing review temporarily holds wcBusy until its finally block; evSync will render after validation completes.
+}
+function evSync(){
+ if(!evContext)return;
+ if(!irCurrent(evContext)){evClear();return;}
+ evDraw(evRecord,evNative);
+}
+function evObserve(ctx,state,observedAt=null){
+ if(ctx!==evContext||!irCurrent(ctx))return;
+ evStopTimer();
+ // Only called from the authorized 6A native request, after its strict validator for a returned result.
+ evNative={state,observedAt};evSync();
+ const at=Date.parse(observedAt);
+ if(Number.isFinite(at)&&Object.hasOwn(epNativeLabels,state)){
+  const remaining=at+300001-Date.now();
+  if(remaining>0)evTimer=setTimeout(()=>{evTimer=null;if(ctx===evContext&&irCurrent(ctx))evSync();else if(ctx===evContext)evClear();},remaining);
+ }
+}
+evClear();
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
