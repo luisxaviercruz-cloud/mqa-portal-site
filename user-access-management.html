@@ -158,6 +158,21 @@
 #workplace-lifecycle-panel #gs-plan{padding-left:20px;font-size:13px;line-height:1.5;color:#655a6b}
 #workplace-lifecycle-panel #gs-plan li+li{margin-top:6px}
 @media(max-width:650px){#workplace-lifecycle-panel #gs-controls{grid-template-columns:1fr}#workplace-lifecycle-panel #gs-run{width:100%}}
+
+#workplace-lifecycle-panel #gp-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+#workplace-lifecycle-panel #gp-status{background:#faf7ef;border-left:4px solid #d6a72a;border-radius:7px;padding:11px;color:#482166;font-size:13px;line-height:1.5}
+#workplace-lifecycle-panel #gp-live{margin:10px 0}
+#workplace-lifecycle-panel #gp-live-rows{margin:8px 0;padding-left:20px;font-size:13px;line-height:1.5;color:#655a6b}
+#workplace-lifecycle-panel #gp-live-rows li+li{margin-top:5px}
+#workplace-lifecycle-panel #gp-gates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#workplace-lifecycle-panel #gp-panel .gp-detail{margin:8px 0;border:1px solid #e5dce9;border-radius:8px;padding:12px;background:#fff;min-width:0;font-size:13px;line-height:1.5}
+#workplace-lifecycle-panel #gp-panel .gp-detail summary{cursor:pointer;font-weight:700;color:#482166}
+#workplace-lifecycle-panel #gp-panel .gp-detail ul,#workplace-lifecycle-panel #gp-panel .gp-detail ol{padding-left:20px;margin:8px 0 0;color:#655a6b}
+#workplace-lifecycle-panel #gp-panel .gp-detail li+li{margin-top:5px}
+#workplace-lifecycle-panel #gp-panel .gp-detail h5{margin:10px 0 0}
+#workplace-lifecycle-panel #gp-panel .gp-stop{border-left:4px solid #ac554e;background:#fcf8f7}
+#workplace-lifecycle-panel #gp-panel .gp-scope{background:#f8f5fa;border-radius:8px;padding:11px;margin:10px 0;font-size:13px;line-height:1.5;color:#482166}
+@media(max-width:650px){#workplace-lifecycle-panel #gp-gates{grid-template-columns:1fr}}
 @media(max-width:650px){#workplace-lifecycle-panel .gc-roles{grid-template-columns:1fr}#workplace-lifecycle-panel .gc-nav button{flex:1 1 100%}}
 #workplace-lifecycle-panel #wg-panel{border-top:1px solid #e5dce9;margin-top:18px;padding-top:4px}
 #workplace-lifecycle-panel .wg-summary{background:#fff;border:1px solid #e5dce9;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
@@ -370,6 +385,42 @@
   <ol id="gs-plan"></ol>
   <p class="wl-caption">This is not an authorization, real pilot, native access check, execution plan, or completed rollback. Separate current individual evidence and approval are mandatory for any future action. Results are not saved.</p>
  </div>
+</section>
+<section id="gp-panel" aria-labelledby="gp-title">
+ <h4 id="gp-title">Employee Access Provisioning Pilot Governance</h4>
+ <p class="wl-caption">Proposed governance requirements for a future separately authorized pilot. This panel is read-only: no pilot is opened, approved, scheduled, activated, recorded or executed.</p>
+ <p id="gp-status" role="status">Pilot authorization: Not established — refresh monitoring for the current evidence context. Provisioning remains disabled.</p>
+ <div id="gp-live" hidden aria-labelledby="gp-live-title">
+  <h5 id="gp-live-title">Current monitoring context</h5>
+  <p id="gp-time" class="wl-caption"></p>
+  <ul id="gp-live-rows"></ul>
+  <p class="wl-caption">Record-level observations are not individual pilot evidence. Neither complete source coverage nor a successful fictional simulation authorizes a real action.</p>
+ </div>
+ <h5>Proposed initial pilot boundary</h5>
+ <div class="gp-scope"><strong>One employee · one existing Home Site basic-read target · one separately authorized action</strong><p>Grant, restore or revoke only the exact verified managed relationship when appropriate. Department workspaces, Executive Hub, HR, Collective Action Group, elevated roles, accounts, licenses, group creation, API permission expansion and bulk actions are excluded from this proposed initial pilot. Final scope and authority must be approved separately.</p></div>
+ <h5>Required evidence before any later pilot</h5>
+ <div id="gp-gates">
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Exact identity and eligibility</strong><span>Not verified</span></div><p>Authorized HR and responsible leadership confirm exact Microsoft identity, current paid employment and approved role for a grant or restore; for revocation, confirm the applicable authorized transition, including retained responsibilities.</p></article>
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Independent executive authorization</strong><span>Not established</span></div><p>CEO or COO independent of the requester and subject reviews the exact identity, target, action, purpose, limits and review window; no self-approval. A historical approval is not a pilot authorization.</p></article>
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Native baseline and ownership</strong><span>Not verified</span></div><p>Authorized technical reviewer confirms current effective access, direct and inherited paths and exact managed relationship. For a removal, prove MQA+ ownership and preserve unrelated and retained-role access.</p></article>
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Restricted boundary</strong><span>Not verified</span></div><p>Confirm the proposed action is limited to the approved Home Site basic-read relationship and cannot affect excluded workspaces, accounts, licenses or other permissions.</p></article>
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Manual control and recovery</strong><span>Not established</span></div><p>Identify the authorized operator, independent verifier, stop owner and recovery plan; confirm baseline evidence, recovery authority, incident handling and post-action verification before any later action.</p></article>
+  <article class="gr-gate"><div class="gr-gate-head"><strong>Final executive review</strong><span>Not authorized</span></div><p>Independent leadership verifies complete current individual evidence and separately approves any bounded pilot activation. This dashboard never provides that decision or a readiness certification.</p></article>
+ </div>
+ <details class="gp-detail"><summary>Pre-action review requirements</summary>
+  <ol><li>Confirm exact subject and Microsoft identity, approved role or transition, business purpose and independent executive decision.</li><li>Verify the exact target, effective access baseline, managed ownership and other access paths; if already in the intended state, reconcile instead of changing it.</li><li>Confirm excluded scope remains protected, the authorized operator and independent verifier are identified, and the recovery plan and stop conditions are reviewed.</li><li>Obtain explicit separate pilot authorization with a limited time window. Do not proceed if any evidence is missing, stale, conflicting or uncertain.</li></ol>
+ </details>
+ <details class="gp-detail"><summary>Action-specific review requirements</summary>
+  <h5>Grant or restore</h5><ul><li>Confirm current paid-employment eligibility and exact scope; a prior grant or return to work does not establish current authorization.</li><li>Verify existing effective access to avoid duplicate or unnecessary access; review how only the exact newly managed relationship could be reversed if separately authorized.</li></ul>
+  <h5>Revoke</h5><ul><li>Confirm independent authorization for the exact change and ownership of the managed relationship.</li><li>Preserve direct, inherited and retained-role access. If access is already absent, reconcile the records; do not introduce an unnecessary change.</li></ul>
+ </details>
+ <details class="gp-detail gp-stop"><summary>Emergency stop and recovery requirements</summary>
+  <ul><li>Stop on identity, target or scope mismatch; missing or stale evidence; authorization loss; unexpected access; unresolved prior action; or incomplete recovery verification.</li><li>Stop further actions and notify the authorized executive and technical owner. Reconcile actual native state and preserve evidence; never retry an uncertain operation blindly.</li><li>Any recovery must have independent authorization, preserve pre-existing access and be limited to the exact managed relationship. Do not perform blanket revocation or restoration.</li><li>Resume only after current effective state and recovery are independently verified and a separate executive decision is recorded through an authorized process. This dashboard cannot stop, resume or roll back an actual action.</li></ul>
+ </details>
+ <details class="gp-detail"><summary>Post-action verification and executive reporting requirements</summary>
+  <ul><li>Verify actual effective access independently against the approved limited outcome, including retained roles, excluded targets and any unexpected change.</li><li>Reconcile the authorized decision, baseline, observed outcome, managed ownership and any incident or recovery evidence in the existing authorized process.</li><li>For a future executive report, require a controlled reference to the subject, exact scope and action; independent decision and time window; operator and verifier; baseline and final evidence; discrepancies, recovery status and final disposition. No report or individual record is created here.</li><li>Close only after independent verification and executive review; any unresolved discrepancy remains open and blocks further pilot activity.</li></ul>
+ </details>
+ <p class="wl-caption">No pilot selection, approval control, execution control, employee input or persistent checklist is provided. Review requirements are proposed, not evidence that a pilot exists or is authorized.</p>
 </section>
 </div>
 <div id="wl-results" hidden>
@@ -1294,6 +1345,7 @@ for(const key of Object.keys(gcDestinations))gcEl('gc-go-'+key).addEventListener
 // Step 5B: evidence readiness only; no authorization, provisioning, or persisted assessment.
 const grEl=id=>document.getElementById(id);
 function grClear(){
+ gpClear();
  gsClear();
  grEl('gr-gates').hidden=true;grEl('gr-gates').replaceChildren();grEl('gr-time').textContent='';
  grEl('gc-readiness').textContent='Provisioning readiness: Not assessed — refresh monitoring. Automatic provisioning remains outside this assessment.';
@@ -1351,6 +1403,7 @@ function grRender(model,epoch,actor){
  }
  grEl('gr-gates').hidden=false;
  gsOpen(model,epoch,actor);
+ gpRender(model,epoch,actor);
 }
 // Step 5C: synthetic scenario rehearsal only. No API, storage, request, or permission writes.
 const gsEl=id=>document.getElementById(id);
@@ -1438,6 +1491,38 @@ for(const [id,c] of Object.entries(gsCases)){const opt=document.createElement('o
 gsSelect.addEventListener('change',()=>{gsClearResult();if(!gsActive()){gsClear();return;}gsRun.disabled=!Object.hasOwn(gsCases,gsSelect.value);});
 gsRun.addEventListener('click',()=>{if(!gsActive()){gsClear();return;}if(gsRun.disabled)return;gsRender(gsModel(gsSelect.value));});
 
+
+
+// Step 5D: proposed pilot governance, derived only from the same verified monitoring context.
+// No pilot identity, workflow, authority, activation, network or persistent state.
+const gpEl=id=>document.getElementById(id);
+function gpClear(){
+ gpEl('gp-live').hidden=true;gpEl('gp-live-rows').replaceChildren();gpEl('gp-time').textContent='';
+ gpEl('gp-status').textContent='Pilot authorization: Not established — refresh monitoring for the current evidence context. Provisioning remains disabled.';
+}
+function gpModel(model){
+ const allowed=new Set(['available','follow-up','unavailable','not established']);
+ if(!model||typeof model.time!=='string'||!Array.isArray(model.gates)||model.gates.length!==7||model.gates.some(g=>!g||typeof g.label!=='string'||!allowed.has(g.level)))return null;
+ const [coverage,...evidence]=model.gates;
+ if(!['available','unavailable'].includes(coverage.level)||evidence.some(g=>g.level==='available'))return null;
+ const follow=evidence.filter(g=>g.level==='follow-up').map(g=>g.label);
+ const missing=evidence.filter(g=>g.level==='unavailable').map(g=>g.label);
+ const mode=coverage.level==='unavailable'?'incomplete monitoring coverage':follow.length?'recorded follow-up required':'no listed follow-up indicators in returned records';
+ const rows=[coverage.level==='available'?'All three monitoring sources returned.':'Monitoring source coverage is incomplete; unavailable sources are not counted as zero.'];
+ if(follow.length)rows.push('Recorded follow-up categories: '+follow.join('; ')+'.');
+ if(missing.length)rows.push('Unavailable evidence categories: '+missing.join('; ')+'.');
+ if(!follow.length)rows.push('No listed follow-up categories were returned; this is not proof of eligibility, native access or a safe pilot.');
+ rows.push('Individual evidence, approved pilot boundary, independent authorization, operational controls and actual native verification are not established.');
+ return {status:'Pilot authorization: Not established — '+mode+'. Provisioning remains disabled.',time:model.time,rows};
+}
+function gpRender(model,epoch,actor){
+ gpClear();
+ if(!wlActive(epoch)||!wgActorMatches(actor,signedInUser?.id)||wlMonitor.hidden||grEl('gr-gates').hidden||!gcContext||gcContext.epoch!==epoch||gcContext.actor!==actor)return;
+ const report=gpModel(model);if(!report)return;
+ gpEl('gp-status').textContent=report.status;gpEl('gp-time').textContent=report.time;
+ for(const row of report.rows){const li=document.createElement('li');li.textContent=row;gpEl('gp-live-rows').append(li);}
+ gpEl('gp-live').hidden=false;
+}
 
 // Existing authenticated MQA+ Admin. All decisions are independently enforced by the Worker.
 const paBase='/access-api/workplace-admin/paid';
